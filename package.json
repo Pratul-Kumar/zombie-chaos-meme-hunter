@@ -1,0 +1,12 @@
+{
+  "name": "zombie-chaos-meme-hunter",
+  "version": "1.0.0",
+  "description": "Chaotic meme-packed zombie hunting arcade shooter",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

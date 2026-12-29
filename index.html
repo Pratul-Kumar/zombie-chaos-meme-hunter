@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZOMBIE CHAOS: MEME HUNTER</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Rainbow / Chaos Border Overlay -->
+    <div id="chaos-frame" class="hidden"></div>
+
+    <!-- 3D Crosshair & Pointer Lock Hint -->
+    <div id="crosshair" class="hidden">
+      <div class="ch-line ch-h"></div>
+      <div class="ch-line ch-v"></div>
+      <div class="ch-dot"></div>
+    </div>
+    <div id="pointer-hint" class="pointer-hint hidden">
+      🖱️ Click arena to lock mouse aim (or drag / ← → keys to look) • Press V for 3rd-Person Cam
+    </div>
+
+    <!-- Top HUD -->
+    <header id="hud-top" class="hud hidden">
+      <div class="hud-left">
+        <div class="stat-pill hp-pill">
+          <span class="pill-label">HP</span>
+          <div class="bar-track">
+            <div id="hp-bar" class="bar-fill hp-fill"></div>
+          </div>
+          <span id="hp-text" class="pill-value">100 / 100</span>
+        </div>
+
+        <div class="stat-pill chaos-pill">
+          <span class="pill-label">CHAOS ULT [E / RMB]</span>
+          <div class="bar-track">
+            <div id="chaos-bar" class="bar-fill chaos-fill"></div>
+          </div>
+          <span id="chaos-text" class="pill-value">0%</span>
+        </div>
+
+        <div class="mini-pills">
+          <div class="mini-badge" id="dash-badge">DASH [SHIFT]: READY</div>
+          <div class="mini-badge hidden" id="shield-badge">UNO REVERSE ACTIVE</div>
+          <div class="mini-badge hidden" id="dew-badge">GAMER FUEL</div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div class="wave-box">
+          <div class="wave-row">
+            <span id="wave-label">WAVE 1</span>
+            <span class="dot">•</span>
+            <span id="zombies-left">0 LEFT</span>
+          </div>
+          <div id="score-label" class="score-text">SCORE: 0</div>
+          <div id="combo-badge" class="combo-badge hidden">x1 COMBO!</div>
+        </div>
+
+        <div id="chaos-event-banner" class="chaos-banner hidden">
+          <span class="chaos-tag">CHAOS EVENT</span>
+          <span id="chaos-event-text">RAINING TACOS!</span>
+        </div>
+
+        <div id="boss-hud" class="boss-hud hidden">
+          <div id="boss-name" class="boss-name">GIGA-SHREK</div>
+          <div class="boss-track">
+            <div id="boss-bar" class="boss-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="top-actions">
+          <div class="coin-pill">🪙 <span id="coins-text">0</span></div>
+          <button id="btn-cam" class="hud-btn" title="Toggle 1st/3rd Person Camera (V)">📷 FPS [V]</button>
+          <button id="btn-shop-hud" class="hud-btn" title="Open Meme Shop (B)">🛒 SHOP [B]</button>
+          <button id="btn-music" class="hud-btn" title="Toggle Synth Beat (M)">🎵 BEAT: ON</button>
+          <button id="btn-sfx" class="hud-btn" title="Toggle SFX">🔊 SFX</button>
+          <button id="btn-pause" class="hud-btn" title="Pause (Esc/P)">⏸</button>
+        </div>
+        <div id="killfeed" class="killfeed"></div>
+      </div>
+    </header>
+
+    <!-- Bottom Weapon Hotbar -->
+    <footer id="hud-bottom" class="hud hidden">
+      <div id="weapon-bar" class="weapon-bar"></div>
+      <div class="controls-hint">
+        WASD Move • Mouse Look &amp; Shoot • Space Jump • Shift Yeet Dash • V FPS/3RD Cam • 1-6 Weapons • E / RMB Ult • B Shop
+      </div>
+    </footer>
+
+    <!-- Start Screen -->
+    <section id="screen-start" class="overlay-screen">
+      <div class="panel hero-panel">
+        <div class="badge-row">
+          <span class="tag tag-neon">100% CERTIFIED BRAINROT</span>
+          <span class="tag tag-gold">HIGH SCORE: <span id="best-score-start">0</span></span>
+        </div>
+        <h1 class="game-title">ZOMBIE CHAOS<br /><span>MEME HUNTER</span></h1>
+        <p class="subtitle">
+          Bonk Skibidi Runners, survive Karen Spitters, dodge Florida Man, trigger absurd Chaos Events, and unleash the Brainrot Nuke.
+        </p>
+
+        <div class="mode-grid" id="mode-selector">
+          <button class="mode-card active" data-mode="normal">
+            <div class="mode-icon">😎</div>
+            <div class="mode-name">CLASSIC CHAOS</div>
+            <div class="mode-desc">Balanced waves, random meme events &amp; bosses</div>
+          </button>
+          <button class="mode-card" data-mode="turbo">
+            <div class="mode-icon">⚡</div>
+            <div class="mode-name">MAXIMUM BRAINROT</div>
+            <div class="mode-desc">2x Chaos Events, faster spawns, huge coin drops!</div>
+          </button>
+          <button class="mode-card" data-mode="onehp">
+            <div class="mode-icon">💀</div>
+            <div class="mode-name">EMOTIONAL DAMAGE</div>
+            <div class="mode-desc">1 HP + 3x Score &amp; Coins. Pure panic mode!</div>
+          </button>
+        </div>
+
+        <button id="btn-start" class="primary-btn">LET'S GOOOO! (START HUNT)</button>
+
+        <div class="feature-strip">
+          <span>🌐 Full 3D FPS &amp; 3rd-Person Cam</span>
+          <span>🏏 6 3D Meme Weapons</span>
+          <span>🧟 6 3D Zombie Types + 3 Bosses</span>
+          <span>🌪️ Live 3D Chaos Events</span>
+          <span>🛒 Dank Upgrade Shop</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Meme Shop Modal -->
+    <section id="screen-shop" class="overlay-screen hidden">
+      <div class="panel shop-panel">
+        <div class="shop-header">
+          <div>
+            <h2>🛒 DANK ARMORY &amp; UPGRADES</h2>
+            <p class="shop-sub">Spend your hard-earned MemeCoins before the next horde arrives!</p>
+          </div>
+          <div class="shop-coins">🪙 <span id="shop-coins-text">0</span></div>
+        </div>
+
+        <div class="shop-sections">
+          <div>
+            <h3>🔫 MEME WEAPONS</h3>
+            <div id="shop-weapons" class="shop-grid"></div>
+          </div>
+          <div>
+            <h3>⚡ HUNTER PERKS &amp; HEALS</h3>
+            <div id="shop-perks" class="shop-grid"></div>
+          </div>
+        </div>
+
+        <div class="shop-footer">
+          <button id="btn-close-shop" class="primary-btn">NEXT WAVE / RESUME HUNT ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Modal -->
+    <section id="screen-pause" class="overlay-screen hidden">
+      <div class="panel small-panel">
+        <h2>⏸ HOLD UP, TOUCHING GRASS</h2>
+        <p class="subtitle">The zombies are politely waiting for you.</p>
+        <div class="stack-btns">
+          <button id="btn-resume" class="primary-btn">RESUME CHAOS</button>
+          <button id="btn-open-shop-pause" class="secondary-btn">OPEN MEME SHOP</button>
+          <button id="btn-restart-pause" class="danger-btn">RESTART RUN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Modal -->
+    <section id="screen-gameover" class="overlay-screen hidden">
+      <div class="panel small-panel gameover-panel">
+        <div class="oof-stamp">SKILL ISSUE / OOF!</div>
+        <h2 id="gameover-reason">YOU GOT BONKED BY THE HORDE</h2>
+        <div class="stats-summary">
+          <div class="summary-item"><span>Final Score</span><strong id="go-score">0</strong></div>
+          <div class="summary-item"><span>Best Score</span><strong id="go-best">0</strong></div>
+          <div class="summary-item"><span>Wave Reached</span><strong id="go-wave">1</strong></div>
+          <div class="summary-item"><span>Zombies Bonked</span><strong id="go-kills">0</strong></div>
+          <div class="summary-item"><span>Max Combo</span><strong id="go-combo">x1</strong></div>
+          <div class="summary-item"><span>Chaos Events</span><strong id="go-chaos">0</strong></div>
+        </div>
+        <div class="stack-btns">
+          <button id="btn-retry" class="primary-btn">RUN IT BACK! 🔄</button>
+          <button id="btn-main-menu" class="secondary-btn">CHANGE MODE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Wave Banner Toast -->
+    <div id="wave-toast" class="wave-toast hidden">
+      <div id="wave-toast-title">WAVE 1</div>
+      <div id="wave-toast-sub">PREPARE TO BONK</div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>
