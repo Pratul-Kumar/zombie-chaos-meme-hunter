@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { sound } from './audio.js';
+import { memes } from './memes.js';
 import {
   WEAPONS,
   PERKS,
@@ -20,12 +21,14 @@ import {
 } from './models3d.js';
 
 const STORAGE_KEY = 'zombie_chaos_best_score_v1';
+const MAX_CAMPAIGN_LEVEL = 10;
+const isMobileDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth <= 820;
 
 const canvas = document.getElementById('game-canvas');
 
-// Three.js Core Setup
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Three.js Core Setup (optimized pixel ratio on mobile for smooth 60fps)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobileDevice });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.4 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -95,6 +98,7 @@ const el = {
   screenStart: document.getElementById('screen-start'),
   screenShop: document.getElementById('screen-shop'),
   screenPause: document.getElementById('screen-pause'),
+  screenWin: document.getElementById('screen-win'),
   screenGameover: document.getElementById('screen-gameover'),
   bestScoreStart: document.getElementById('best-score-start'),
   shopCoinsText: document.getElementById('shop-coins-text'),
@@ -103,13 +107,33 @@ const el = {
   waveToast: document.getElementById('wave-toast'),
   waveToastTitle: document.getElementById('wave-toast-title'),
   waveToastSub: document.getElementById('wave-toast-sub'),
+  memeToast: document.getElementById('meme-toast'),
+  memeToastTitle: document.getElementById('meme-toast-title'),
+  memeToastText: document.getElementById('meme-toast-text'),
+  touchControls: document.getElementById('touch-controls'),
+  joyBase: document.getElementById('joy-base'),
+  joyKnob: document.getElementById('joy-knob'),
+  touchLookZone: document.getElementById('touch-look-zone'),
+  touchFire: document.getElementById('touch-fire'),
+  touchJump: document.getElementById('touch-jump'),
+  touchDash: document.getElementById('touch-dash'),
+  touchUlt: document.getElementById('touch-ult'),
+  btnTouch: document.getElementById('btn-touch'),
   btnCam: document.getElementById('btn-cam'),
   btnMusic: document.getElementById('btn-music'),
   btnSfx: document.getElementById('btn-sfx')
 };
 
+memes.bindUI(el.memeToast, el.memeToastTitle, el.memeToastText);
+
 const keys = new Set();
 const mouse = { down: false, lastX: null, lastY: null };
+const touchInput = {
+  enabled: isMobileDevice,
+  moveX: 0,
+  moveY: 0,
+  firing: false
+};
 
 function handleResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -120,9 +144,10 @@ window.addEventListener('resize', handleResize);
 
 // Game State
 const state = {
-  phase: 'start', // start | playing | shop | paused | gameover
+  phase: 'start', // start | playing | shop | paused | win | gameover
   mode: 'normal', // normal | turbo | onehp
   camMode: 'fps', // fps | tps
+  endlessMode: false,
   time: 0,
   score: 0,
   bestScore: Number(localStorage.getItem(STORAGE_KEY) || 0),
@@ -231,13 +256,21 @@ function clearWorldEntities() {
   state.airstrikes = [];
 }
 
+function syncTouchVisibility() {
+  const show = state.phase === 'playing' && touchInput.enabled;
+  el.touchControls.classList.toggle('hidden', !show);
+  el.btnTouch.textContent = touchInput.enabled ? '📱 TOUCH: ON' : '📱 TOUCH';
+}
+
 function startNewRun() {
   sound.ensureContext();
   if (sound.musicEnabled) sound.startMusic();
 
   clearWorldEntities();
+  memes.resetCooldowns();
 
   state.phase = 'playing';
+  state.endlessMode = false;
   state.time = 0;
   state.score = 0;
   state.coins = state.mode === 'turbo' ? 40 : 0;
@@ -265,11 +298,13 @@ function startNewRun() {
   el.screenStart.classList.add('hidden');
   el.screenPause.classList.add('hidden');
   el.screenShop.classList.add('hidden');
+  el.screenWin.classList.add('hidden');
   el.screenGameover.classList.add('hidden');
   el.hudTop.classList.remove('hidden');
   el.hudBottom.classList.remove('hidden');
   el.crosshair.classList.remove('hidden');
   updatePointerHint();
+  syncTouchVisibility();
 
   beginWave(1);
   renderWeaponBar();
@@ -291,12 +326,12 @@ function beginWave(waveNum) {
   state.spawnTimer = 0.5;
   state.waveKillsTarget = Math.round(9 + waveNum * 4.5);
 
-  const isBossWave = waveNum % 3 === 0;
+  const isBossWave = waveNum % 3 === 0 || waveNum === MAX_CAMPAIGN_LEVEL;
   if (isBossWave) {
-    const bossIndex = (Math.floor(waveNum / 3) - 1) % BOSS_TYPES.length;
+    const bossIndex = waveNum === MAX_CAMPAIGN_LEVEL ? 2 : (Math.floor(waveNum / 3) - 1) % BOSS_TYPES.length;
     const bossDef = BOSS_TYPES[bossIndex];
     spawnBoss(bossDef, waveNum);
-    showWaveToast(`WAVE ${waveNum} — BOSS!`, bossDef.quip);
+    showWaveToast(`LEVEL ${waveNum} — BOSS!`, bossDef.quip);
     pushKillfeed(`⚠️ ${bossDef.name} has entered the arena!`, true);
     sound.airhorn();
   } else {
@@ -307,7 +342,7 @@ function beginWave(waveNum) {
       'SKILL ISSUE PREVENTION ACTIVE',
       'WHO LET THE ZOMBIES OUT?!'
     ];
-    showWaveToast(`WAVE ${waveNum}`, subs[waveNum % subs.length]);
+    showWaveToast(`LEVEL ${waveNum}`, subs[waveNum % subs.length]);
   }
 }
 
@@ -653,6 +688,7 @@ function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
   const isCrit = Math.random() < critChance;
   const finalDmg = Math.round(amount * (isCrit ? 1.85 : 1));
   sound.hitMarker(isCrit);
+  memes.trigger('zombieHit', state.time);
 
   z.hp -= finalDmg;
   z.hitFlash = 0.11;
@@ -815,15 +851,41 @@ function hurtPlayer(amount, reason = 'Bonked by the Horde') {
   if (p.hp <= 0) {
     p.hp = 0;
     endGame(reason);
+  } else if (p.hp / p.maxHp <= 0.3) {
+    memes.trigger('lowHealth', state.time);
+  } else {
+    memes.trigger('playerHit', state.time);
   }
+}
+
+function winGame() {
+  state.phase = 'win';
+  mouse.down = false;
+  touchInput.firing = false;
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  el.crosshair.classList.add('hidden');
+  el.pointerHint.classList.add('hidden');
+  syncTouchVisibility();
+  memes.trigger('win', state.time, true);
+
+  document.getElementById('win-score').textContent = state.score.toLocaleString();
+  document.getElementById('win-best').textContent = state.bestScore.toLocaleString();
+  document.getElementById('win-kills').textContent = String(state.kills);
+  document.getElementById('win-combo').textContent = `x${state.maxCombo}`;
+  el.bestScoreStart.textContent = state.bestScore.toLocaleString();
+  el.screenWin.classList.remove('hidden');
 }
 
 function endGame(reason) {
   state.phase = 'gameover';
+  mouse.down = false;
+  touchInput.firing = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   sound.stopMusic();
   el.crosshair.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  syncTouchVisibility();
+  memes.trigger('lose', state.time, true);
   document.getElementById('gameover-reason').textContent = reason.toUpperCase();
   document.getElementById('go-score').textContent = state.score.toLocaleString();
   document.getElementById('go-best').textContent = state.bestScore.toLocaleString();
@@ -837,8 +899,8 @@ function endGame(reason) {
 
 function getMoveAxes() {
   const p = state.player;
-  let forwardInput = 0;
-  let strafeInput = 0;
+  let forwardInput = touchInput.moveY;
+  let strafeInput = touchInput.moveX;
   if (keys.has('KeyW') || keys.has('ArrowUp')) forwardInput += 1;
   if (keys.has('KeyS') || keys.has('ArrowDown')) forwardInput -= 1;
   if (keys.has('KeyD')) strafeInput += 1;
@@ -1079,7 +1141,7 @@ function updatePlayer(dt) {
 
   resolveArenaAndObstacles(p, p.radius, true);
 
-  if (mouse.down && p.fireCooldown <= 0) {
+  if ((mouse.down || touchInput.firing) && p.fireCooldown <= 0) {
     fireWeapon();
   }
 }
@@ -1154,11 +1216,15 @@ function updateWaveDirector(dt) {
       state.spawnTimer = baseRate / getModeConfig().spawnMult;
     }
   } else if (state.zombies.length === 0) {
+    if (!state.endlessMode && state.wave >= MAX_CAMPAIGN_LEVEL) {
+      winGame();
+      return;
+    }
     if (!state.waveCleared) {
       state.waveCleared = true;
       state.waveCooldown = 2.2;
       sound.powerup();
-      showWaveToast(`WAVE ${state.wave} CLEARED!`, 'PRESS [B] FOR SHOP OR BRACE FOR NEXT WAVE');
+      showWaveToast(`LEVEL ${state.wave} CLEARED!`, 'PRESS [B] FOR SHOP OR BRACE FOR NEXT LEVEL');
     } else {
       state.waveCooldown -= dt;
       if (state.waveCooldown <= 0) {
@@ -1170,6 +1236,9 @@ function updateWaveDirector(dt) {
 
 function updateZombies(dt) {
   const p = state.player;
+  if (state.zombies.length >= 12) {
+    memes.trigger('tooManyZombies', state.time);
+  }
   const euroMult = state.activeChaos && state.activeChaos.id === 'eurobeat' ? 1.3 : 1;
   const bigHeadActive = state.activeChaos && state.activeChaos.id === 'bighead';
   const grav = state.activeChaos && state.activeChaos.id === 'lowgrav' ? 12 : 26;
@@ -1577,6 +1646,7 @@ function syncHud() {
   el.chaosBar.style.width = `${ultPct}%`;
   el.chaosText.textContent = ultPct >= 100 ? 'READY! PRESS [E] OR RIGHT-CLICK!' : `${ultPct}%`;
   el.chaosPill.classList.toggle('chaos-ready', ultPct >= 100);
+  el.touchUlt.classList.toggle('ready', ultPct >= 100);
 
   el.dashBadge.textContent = p.dashCooldown <= 0 ? 'DASH [SHIFT]: READY' : `DASH: ${p.dashCooldown.toFixed(1)}s`;
   el.shieldBadge.classList.toggle('hidden', !p.unoShield);
@@ -1584,7 +1654,7 @@ function syncHud() {
   if (p.dewTimer > 0) el.dewBadge.textContent = `GAMER FUEL ${p.dewTimer.toFixed(1)}s`;
 
   const remaining = Math.max(0, state.waveKillsTarget - state.waveSpawned) + state.zombies.length;
-  el.waveLabel.textContent = `WAVE ${state.wave}`;
+  el.waveLabel.textContent = state.endlessMode ? `ENDLESS LV.${state.wave}` : `LEVEL ${state.wave} / ${MAX_CAMPAIGN_LEVEL}`;
   el.zombiesLeft.textContent = `${remaining} LEFT`;
   el.scoreLabel.textContent = `SCORE: ${state.score.toLocaleString()}`;
   el.coinsText.textContent = String(state.coins);
@@ -1645,13 +1715,15 @@ function renderWeaponBar() {
 }
 
 function openShop() {
-  if (state.phase === 'start' || state.phase === 'gameover') return;
+  if (state.phase === 'start' || state.phase === 'gameover' || state.phase === 'win') return;
   state.phase = 'shop';
   mouse.down = false;
+  touchInput.firing = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   el.pointerHint.classList.add('hidden');
   el.screenPause.classList.add('hidden');
   el.screenShop.classList.remove('hidden');
+  syncTouchVisibility();
   renderShop();
 }
 
@@ -1659,6 +1731,7 @@ function closeShop() {
   el.screenShop.classList.add('hidden');
   state.phase = 'playing';
   updatePointerHint();
+  syncTouchVisibility();
   renderWeaponBar();
   syncHud();
 }
@@ -1747,13 +1820,16 @@ function togglePause() {
   if (state.phase === 'playing') {
     state.phase = 'paused';
     mouse.down = false;
+    touchInput.firing = false;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     el.pointerHint.classList.add('hidden');
     el.screenPause.classList.remove('hidden');
+    syncTouchVisibility();
   } else if (state.phase === 'paused') {
     state.phase = 'playing';
     el.screenPause.classList.add('hidden');
     updatePointerHint();
+    syncTouchVisibility();
   } else if (state.phase === 'shop') {
     closeShop();
   }
@@ -1851,10 +1927,134 @@ document.querySelectorAll('.mode-card').forEach((card) => {
 
 document.getElementById('btn-start').addEventListener('click', startNewRun);
 document.getElementById('btn-retry').addEventListener('click', startNewRun);
+document.getElementById('btn-win-retry').addEventListener('click', startNewRun);
 document.getElementById('btn-restart-pause').addEventListener('click', startNewRun);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 el.btnCam.addEventListener('click', toggleCameraMode);
+el.btnTouch.addEventListener('click', () => {
+  touchInput.enabled = !touchInput.enabled;
+  syncTouchVisibility();
+});
+
+document.getElementById('btn-endless').addEventListener('click', () => {
+  state.endlessMode = true;
+  state.phase = 'playing';
+  el.screenWin.classList.add('hidden');
+  el.crosshair.classList.remove('hidden');
+  updatePointerHint();
+  syncTouchVisibility();
+  beginWave(state.wave + 1);
+  syncHud();
+});
+
+document.getElementById('btn-win-menu').addEventListener('click', () => {
+  state.phase = 'start';
+  el.screenWin.classList.add('hidden');
+  el.hudTop.classList.add('hidden');
+  el.hudBottom.classList.add('hidden');
+  el.crosshair.classList.add('hidden');
+  el.pointerHint.classList.add('hidden');
+  syncTouchVisibility();
+  el.screenStart.classList.remove('hidden');
+});
+
+// Mobile Virtual Joystick & Touch Look / Actions
+let joyTouchId = null;
+let lookTouchId = null;
+let lookLastX = 0;
+let lookLastY = 0;
+
+function updateJoystick(clientX, clientY) {
+  const rect = el.joyBase.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.42;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  el.joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  touchInput.moveX = dx / maxR;
+  touchInput.moveY = -dy / maxR;
+}
+
+el.joyBase.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  sound.ensureContext();
+  const t = e.changedTouches[0];
+  joyTouchId = t.identifier;
+  updateJoystick(t.clientX, t.clientY);
+}, { passive: false });
+
+window.addEventListener('touchmove', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      updateJoystick(t.clientX, t.clientY);
+    } else if (t.identifier === lookTouchId && state.phase === 'playing' && state.player) {
+      const dx = t.clientX - lookLastX;
+      const dy = t.clientY - lookLastY;
+      state.player.yaw -= dx * 0.0055;
+      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0045));
+      lookLastX = t.clientX;
+      lookLastY = t.clientY;
+    }
+  }
+}, { passive: false });
+
+window.addEventListener('touchend', (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyTouchId) {
+      joyTouchId = null;
+      touchInput.moveX = 0;
+      touchInput.moveY = 0;
+      el.joyKnob.style.transform = 'translate(0px, 0px)';
+    } else if (t.identifier === lookTouchId) {
+      lookTouchId = null;
+    }
+  }
+});
+
+el.touchLookZone.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  sound.ensureContext();
+  const t = e.changedTouches[0];
+  lookTouchId = t.identifier;
+  lookLastX = t.clientX;
+  lookLastY = t.clientY;
+}, { passive: false });
+
+el.touchFire.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  sound.ensureContext();
+  touchInput.firing = true;
+}, { passive: false });
+el.touchFire.addEventListener('touchend', () => { touchInput.firing = false; });
+el.touchFire.addEventListener('touchcancel', () => { touchInput.firing = false; });
+
+el.touchJump.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const p = state.player;
+  if (p && p.onGround && state.phase === 'playing') {
+    const moon = state.activeChaos && state.activeChaos.id === 'lowgrav' ? 1.35 : 1;
+    p.vy = 11.2 * moon;
+    p.onGround = false;
+    sound.jump();
+  }
+}, { passive: false });
+
+el.touchDash.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (state.phase === 'playing') triggerDash();
+}, { passive: false });
+
+el.touchUlt.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (state.phase === 'playing') triggerUltimate();
+}, { passive: false });
 document.getElementById('btn-shop-hud').addEventListener('click', () => {
   if (state.phase === 'shop') closeShop();
   else openShop();
@@ -1869,6 +2069,7 @@ document.getElementById('btn-main-menu').addEventListener('click', () => {
   el.hudBottom.classList.add('hidden');
   el.crosshair.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  syncTouchVisibility();
   el.screenStart.classList.remove('hidden');
 });
 

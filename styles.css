@@ -26,6 +26,8 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 #game-shell {
@@ -838,6 +840,253 @@ html, body {
   font-weight: 800;
   color: var(--neon-cyan);
   margin-top: 2px;
+}
+
+/* Victory Stamp */
+.win-stamp {
+  display: inline-block;
+  border: 2px solid var(--neon-green);
+  color: var(--neon-green);
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  padding: 3px 10px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+/* Situational Meme Banner */
+.meme-toast {
+  position: absolute;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  pointer-events: none;
+  background: rgba(12, 14, 28, 0.9);
+  border: 2px solid var(--neon-gold);
+  border-radius: 14px;
+  padding: 7px 18px;
+  text-align: center;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55);
+  max-width: 90vw;
+}
+
+.meme-toast-title {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.meme-toast-text {
+  font-size: 15px;
+  font-weight: 900;
+  color: #ffffff;
+}
+
+/* Mobile Touch Controls */
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.joy-base {
+  position: absolute;
+  left: 22px;
+  bottom: 108px;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(16, 20, 42, 0.45);
+  border: 2px solid rgba(59, 240, 255, 0.55);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  border-radius: 50%;
+  background: rgba(59, 240, 255, 0.78);
+  border: 2px solid #fff;
+}
+
+.touch-look-zone {
+  position: absolute;
+  right: 0;
+  top: 85px;
+  bottom: 95px;
+  width: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-actions {
+  position: absolute;
+  right: 18px;
+  bottom: 106px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-mid-row {
+  display: flex;
+  gap: 8px;
+}
+
+.touch-btn {
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(16, 20, 42, 0.65);
+  color: #fff;
+  font-weight: 900;
+  font-size: 12px;
+  border-radius: 14px;
+  padding: 11px 14px;
+  touch-action: none;
+}
+
+.fire-btn {
+  width: 104px;
+  height: 62px;
+  font-size: 15px;
+  border-color: var(--neon-green);
+  background: rgba(77, 255, 136, 0.25);
+}
+
+.ult-btn {
+  border-color: var(--neon-pink);
+  background: rgba(255, 79, 216, 0.25);
+}
+
+.ult-btn.ready {
+  box-shadow: 0 0 18px rgba(255, 79, 216, 0.85);
+}
+
+@media (max-width: 768px) {
+  #hud-top {
+    top: 6px;
+    padding: 0 8px;
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+  .hud-left {
+    max-width: 158px;
+    gap: 4px;
+  }
+  .stat-pill {
+    padding: 4px 7px;
+  }
+  .pill-label {
+    font-size: 9px;
+  }
+  .pill-value {
+    font-size: 10px;
+  }
+  .mini-badge {
+    font-size: 9px;
+    padding: 2px 7px;
+  }
+  .hud-center {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  .wave-box {
+    padding: 3px 12px;
+  }
+  .wave-row {
+    font-size: 11px;
+  }
+  .score-text {
+    font-size: 13px;
+  }
+  .top-actions {
+    gap: 4px;
+    max-width: 195px;
+  }
+  .coin-pill {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .hud-btn {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .killfeed, .controls-hint, .pointer-hint {
+    display: none !important;
+  }
+  #hud-bottom {
+    bottom: 6px;
+  }
+  .weapon-bar {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    gap: 5px;
+    padding: 4px 6px;
+    max-width: 96vw;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .weapon-slot {
+    flex: 0 0 auto;
+    min-width: 78px;
+    padding: 4px 7px;
+  }
+  .weapon-slot-top {
+    font-size: 10px;
+  }
+  .weapon-slot-name {
+    font-size: 10px;
+  }
+  .boss-hud {
+    width: 92vw;
+  }
+  .meme-toast {
+    top: 218px;
+    padding: 5px 12px;
+  }
+  .meme-toast-text {
+    font-size: 12px;
+  }
+  .wave-toast {
+    top: 32%;
+    padding: 10px 18px;
+    max-width: 88vw;
+  }
+  #wave-toast-title {
+    font-size: 22px;
+  }
+  #wave-toast-sub {
+    font-size: 11px;
+  }
+  .joy-base {
+    width: 102px;
+    height: 102px;
+    bottom: 72px;
+    left: 14px;
+  }
+  .touch-actions {
+    bottom: 72px;
+    right: 12px;
+    gap: 6px;
+  }
+  .touch-btn {
+    padding: 9px 11px;
+    font-size: 11px;
+  }
+  .fire-btn {
+    width: 96px;
+    height: 54px;
+    font-size: 14px;
+  }
 }
 
 @media (max-width: 680px) {
