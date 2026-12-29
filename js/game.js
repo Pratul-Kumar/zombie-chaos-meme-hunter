@@ -29,7 +29,51 @@ import {
 
 const STORAGE_KEY = 'zombie_chaos_best_score_v1';
 const ARMORY_STORAGE_KEY = 'zombie_chaos_armory_v1';
+const SETTINGS_STORAGE_KEY = 'zombie_chaos_settings_v1';
 const MAX_CAMPAIGN_LEVEL = 10;
+
+const DEFAULT_SETTINGS = {
+  touchSens: 1.0,
+  mouseSens: 1.0,
+  swipeBoost: true,
+  sfxEnabled: true,
+  musicEnabled: true,
+  sfxVol: 90,
+  musicVol: 52
+};
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    return {
+      touchSens: Math.min(2.5, Math.max(0.4, Number(parsed.touchSens) || DEFAULT_SETTINGS.touchSens)),
+      mouseSens: Math.min(2.5, Math.max(0.3, Number(parsed.mouseSens) || DEFAULT_SETTINGS.mouseSens)),
+      swipeBoost: parsed.swipeBoost !== undefined ? Boolean(parsed.swipeBoost) : DEFAULT_SETTINGS.swipeBoost,
+      sfxEnabled: parsed.sfxEnabled !== undefined ? Boolean(parsed.sfxEnabled) : DEFAULT_SETTINGS.sfxEnabled,
+      musicEnabled: parsed.musicEnabled !== undefined ? Boolean(parsed.musicEnabled) : DEFAULT_SETTINGS.musicEnabled,
+      sfxVol: parsed.sfxVol !== undefined ? Math.min(100, Math.max(0, Number(parsed.sfxVol) || 0)) : DEFAULT_SETTINGS.sfxVol,
+      musicVol: parsed.musicVol !== undefined ? Math.min(100, Math.max(0, Number(parsed.musicVol) || 0)) : DEFAULT_SETTINGS.musicVol
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+const settings = loadSettings();
+sound.setSfxEnabled(settings.sfxEnabled);
+sound.setMusicEnabled(settings.musicEnabled);
+sound.setSfxVolume(settings.sfxVol / 100);
+sound.setMusicVolume(settings.musicVol / 100);
 
 function detectMobileViewport() {
   return (
@@ -181,7 +225,22 @@ const el = {
   touchUltPct: document.getElementById('touch-ult-pct'),
   btnCam: document.getElementById('btn-cam'),
   btnMusic: document.getElementById('btn-music'),
-  btnSfx: document.getElementById('btn-sfx')
+  btnSfx: document.getElementById('btn-sfx'),
+  btnLobbySettings: document.getElementById('btn-lobby-settings'),
+  pauseKicker: document.getElementById('pause-kicker'),
+  pauseTitle: document.getElementById('pause-title'),
+  btnResume: document.getElementById('btn-resume'),
+  btnRestartPause: document.getElementById('btn-restart-pause'),
+  rangeTouchSens: document.getElementById('range-touch-sens'),
+  valTouchSens: document.getElementById('val-touch-sens'),
+  rangeMouseSens: document.getElementById('range-mouse-sens'),
+  valMouseSens: document.getElementById('val-mouse-sens'),
+  btnSwipeBoost: document.getElementById('btn-swipe-boost'),
+  btnSensReset: document.getElementById('btn-sens-reset'),
+  rangeSfxVol: document.getElementById('range-sfx-vol'),
+  valSfxVol: document.getElementById('val-sfx-vol'),
+  rangeMusicVol: document.getElementById('range-music-vol'),
+  valMusicVol: document.getElementById('val-music-vol')
 };
 
 memes.bindUI(el.memeToast, el.memeToastTitle, el.memeToastText);
@@ -1107,7 +1166,7 @@ function hurtPlayer(amount, reason = 'Bonked by the Horde') {
 function winGame() {
   state.phase = 'win';
   mouse.down = false;
-  touchInput.firing = false;
+  clearActiveTouches();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   el.crosshair.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
@@ -1129,7 +1188,7 @@ function winGame() {
 function endGame(reason) {
   state.phase = 'gameover';
   mouse.down = false;
-  touchInput.firing = false;
+  clearActiveTouches();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   sound.stopMusic();
   el.crosshair.classList.add('hidden');
@@ -2169,13 +2228,51 @@ function toggleCameraMode() {
   el.btnCam.setAttribute('aria-pressed', String(state.camMode === 'tps'));
 }
 
+function syncSettingsUI() {
+  if (el.rangeTouchSens) el.rangeTouchSens.value = settings.touchSens.toFixed(1);
+  if (el.valTouchSens) el.valTouchSens.textContent = `${settings.touchSens.toFixed(1)}x`;
+  if (el.rangeMouseSens) el.rangeMouseSens.value = settings.mouseSens.toFixed(1);
+  if (el.valMouseSens) el.valMouseSens.textContent = `${settings.mouseSens.toFixed(1)}x`;
+  if (el.btnSwipeBoost) {
+    el.btnSwipeBoost.textContent = `SWIPE BOOST: ${settings.swipeBoost ? 'ON' : 'OFF'}`;
+  }
+  if (el.btnSfx) el.btnSfx.textContent = `AUDIO: ${sound.sfxEnabled ? 'ON' : 'OFF'}`;
+  if (el.btnMusic) el.btnMusic.textContent = `MUSIC: ${sound.musicEnabled ? 'ON' : 'OFF'}`;
+  if (el.rangeSfxVol) el.rangeSfxVol.value = String(settings.sfxVol);
+  if (el.valSfxVol) el.valSfxVol.textContent = `${settings.sfxVol}%`;
+  if (el.rangeMusicVol) el.rangeMusicVol.value = String(settings.musicVol);
+  if (el.valMusicVol) el.valMusicVol.textContent = `${settings.musicVol}%`;
+}
+
+function openLobbySettings() {
+  if (state.phase !== 'start') return;
+  state.phase = 'settings';
+  syncSettingsUI();
+  if (el.pauseKicker) el.pauseKicker.textContent = 'GAME SETTINGS';
+  if (el.pauseTitle) el.pauseTitle.textContent = 'SETTINGS';
+  if (el.btnResume) el.btnResume.textContent = 'SAVE & CLOSE';
+  if (el.btnRestartPause) el.btnRestartPause.classList.add('hidden');
+  el.screenPause.classList.remove('hidden');
+}
+
 function togglePause() {
+  if (state.phase === 'settings') {
+    state.phase = 'start';
+    el.screenPause.classList.add('hidden');
+    if (el.btnRestartPause) el.btnRestartPause.classList.remove('hidden');
+    return;
+  }
   if (state.phase === 'playing') {
     state.phase = 'paused';
     mouse.down = false;
-    touchInput.firing = false;
+    clearActiveTouches();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     el.pointerHint.classList.add('hidden');
+    syncSettingsUI();
+    if (el.pauseKicker) el.pauseKicker.textContent = 'PAUSED // SETTINGS';
+    if (el.pauseTitle) el.pauseTitle.textContent = 'SETTINGS';
+    if (el.btnResume) el.btnResume.textContent = 'RESUME';
+    if (el.btnRestartPause) el.btnRestartPause.classList.remove('hidden');
     el.screenPause.classList.remove('hidden');
     syncTouchVisibility();
   } else if (state.phase === 'paused') {
@@ -2210,7 +2307,9 @@ window.addEventListener('keydown', (e) => {
     else togglePause();
   } else if (e.code === 'KeyM') {
     const on = sound.toggleMusic();
-    el.btnMusic.textContent = `BEAT: ${on ? 'ON' : 'OFF'}`;
+    settings.musicEnabled = on;
+    saveSettings();
+    syncSettingsUI();
   } else if (e.key >= '1' && e.key <= '8' && state.phase === 'playing') {
     selectWeapon(Number(e.key) - 1);
   }
@@ -2223,12 +2322,17 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousemove', (e) => {
   if (state.phase !== 'playing' || !state.player) return;
   const p = state.player;
+  const mSens = settings.mouseSens;
   if (document.pointerLockElement === canvas) {
-    p.yaw -= e.movementX * 0.0024;
-    p.pitch = Math.max(-1.15, Math.min(1.15, p.pitch - e.movementY * 0.0022));
+    const mx = Math.max(-220, Math.min(220, e.movementX || 0));
+    const my = Math.max(-220, Math.min(220, e.movementY || 0));
+    p.yaw -= mx * 0.0024 * mSens;
+    p.pitch = Math.max(-1.15, Math.min(1.15, p.pitch - my * 0.0022 * mSens));
   } else if (mouse.down && mouse.lastX !== null) {
-    p.yaw -= (e.clientX - mouse.lastX) * 0.004;
-    p.pitch = Math.max(-1.15, Math.min(1.15, p.pitch - (e.clientY - mouse.lastY) * 0.0035));
+    const dx = Math.max(-220, Math.min(220, e.clientX - mouse.lastX));
+    const dy = Math.max(-220, Math.min(220, e.clientY - mouse.lastY));
+    p.yaw -= dx * 0.004 * mSens;
+    p.pitch = Math.max(-1.15, Math.min(1.15, p.pitch - dy * 0.0035 * mSens));
   }
   mouse.lastX = e.clientX;
   mouse.lastY = e.clientY;
@@ -2405,9 +2509,11 @@ let joyOriginY = 0;
 let lookTouchId = null;
 let lookLastX = 0;
 let lookLastY = 0;
+let lookLastTime = 0;
 let fireTouchId = null;
 let fireLastX = 0;
 let fireLastY = 0;
+let fireLastTime = 0;
 
 function resetJoystick() {
   joyTouchId = null;
@@ -2418,6 +2524,35 @@ function resetJoystick() {
   el.joyBase.style.top = '';
   el.joyBase.style.bottom = '';
   el.joyKnob.style.transform = 'translate(0px, 0px)';
+}
+
+function clearActiveTouches() {
+  resetJoystick();
+  lookTouchId = null;
+  fireTouchId = null;
+  touchInput.firing = false;
+}
+
+function applyTouchLookDelta(dx, dy, dtMs, scale = 1) {
+  const p = state.player;
+  if (!p) return;
+  const clampedDx = Math.max(-220, Math.min(220, dx));
+  const clampedDy = Math.max(-220, Math.min(220, dy));
+  const safeDt = Math.max(4, Math.min(60, dtMs || 16));
+
+  let accel = 1.0;
+  if (settings.swipeBoost) {
+    const speedPxPerSec = (Math.hypot(clampedDx, clampedDy) / safeDt) * 1000;
+    const t = Math.max(0, Math.min(1, (speedPxPerSec - 180) / 1050));
+    accel = 1.0 + t * 0.85 + t * t * 0.45;
+  }
+
+  const sens = settings.touchSens * scale;
+  const yawRate = 0.0112 * sens * accel;
+  const pitchRate = 0.0068 * sens * (1 + (accel - 1) * 0.55);
+
+  p.yaw -= clampedDx * yawRate;
+  p.pitch = Math.max(-1.15, Math.min(1.15, p.pitch - clampedDy * pitchRate));
 }
 
 function updateJoystick(clientX, clientY) {
@@ -2469,24 +2604,25 @@ el.joyZone.addEventListener('touchstart', (e) => {
 }, { passive: false });
 
 window.addEventListener('touchmove', (e) => {
+  const now = performance.now();
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) {
       updateJoystick(t.clientX, t.clientY);
     } else if (t.identifier === lookTouchId && state.phase === 'playing' && state.player) {
       const dx = t.clientX - lookLastX;
       const dy = t.clientY - lookLastY;
-      state.player.yaw -= dx * 0.0056;
-      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0046));
+      applyTouchLookDelta(dx, dy, now - lookLastTime, 1.0);
       lookLastX = t.clientX;
       lookLastY = t.clientY;
+      lookLastTime = now;
     } else if (t.identifier === fireTouchId && state.phase === 'playing' && state.player) {
       // Free Fire style: drag on FIRE button aims smoothly while shooting!
       const dx = t.clientX - fireLastX;
       const dy = t.clientY - fireLastY;
-      state.player.yaw -= dx * 0.0054;
-      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0044));
+      applyTouchLookDelta(dx, dy, now - fireLastTime, 0.92);
       fireLastX = t.clientX;
       fireLastY = t.clientY;
+      fireLastTime = now;
     }
   }
 }, { passive: false });
@@ -2520,19 +2656,23 @@ window.addEventListener('touchcancel', (e) => {
 el.touchLookZone.addEventListener('touchstart', (e) => {
   e.preventDefault();
   sound.ensureContext();
+  if (lookTouchId !== null) return;
   const t = e.changedTouches[0];
   lookTouchId = t.identifier;
   lookLastX = t.clientX;
   lookLastY = t.clientY;
+  lookLastTime = performance.now();
 }, { passive: false });
 
 el.touchFire.addEventListener('touchstart', (e) => {
   e.preventDefault();
   sound.ensureContext();
+  if (fireTouchId !== null) return;
   const t = e.changedTouches[0];
   fireTouchId = t.identifier;
   fireLastX = t.clientX;
   fireLastY = t.clientY;
+  fireLastTime = performance.now();
   touchInput.firing = true;
 }, { passive: false });
 el.touchFire.addEventListener('touchend', () => { fireTouchId = null; touchInput.firing = false; });
@@ -2577,13 +2717,75 @@ document.getElementById('btn-main-menu').addEventListener('click', () => {
 
 el.btnMusic.addEventListener('click', () => {
   const on = sound.toggleMusic();
-  el.btnMusic.textContent = `BEAT: ${on ? 'ON' : 'OFF'}`;
+  settings.musicEnabled = on;
+  saveSettings();
+  syncSettingsUI();
 });
 
 el.btnSfx.addEventListener('click', () => {
   const on = sound.toggleSfx();
-  el.btnSfx.textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
+  settings.sfxEnabled = on;
+  saveSettings();
+  syncSettingsUI();
 });
+
+if (el.rangeSfxVol) {
+  el.rangeSfxVol.addEventListener('input', () => {
+    settings.sfxVol = Math.min(100, Math.max(0, Number(el.rangeSfxVol.value) || 0));
+    sound.setSfxVolume(settings.sfxVol / 100);
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.rangeMusicVol) {
+  el.rangeMusicVol.addEventListener('input', () => {
+    settings.musicVol = Math.min(100, Math.max(0, Number(el.rangeMusicVol.value) || 0));
+    sound.setMusicVolume(settings.musicVol / 100);
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.btnLobbySettings) {
+  el.btnLobbySettings.addEventListener('click', openLobbySettings);
+}
+
+if (el.rangeTouchSens) {
+  el.rangeTouchSens.addEventListener('input', () => {
+    settings.touchSens = Math.min(2.5, Math.max(0.4, Number(el.rangeTouchSens.value) || 1.0));
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.rangeMouseSens) {
+  el.rangeMouseSens.addEventListener('input', () => {
+    settings.mouseSens = Math.min(2.5, Math.max(0.3, Number(el.rangeMouseSens.value) || 1.0));
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.btnSwipeBoost) {
+  el.btnSwipeBoost.addEventListener('click', () => {
+    settings.swipeBoost = !settings.swipeBoost;
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.btnSensReset) {
+  el.btnSensReset.addEventListener('click', () => {
+    settings.touchSens = DEFAULT_SETTINGS.touchSens;
+    settings.mouseSens = DEFAULT_SETTINGS.mouseSens;
+    settings.swipeBoost = DEFAULT_SETTINGS.swipeBoost;
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+syncSettingsUI();
 
 // Main Animation Loop (CSM + Dynamic Reflections + God Rays + Fire Flicker)
 let lastTime = performance.now();

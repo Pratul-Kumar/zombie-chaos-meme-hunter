@@ -1434,6 +1434,108 @@ body.layout-mobile .meme-toast {
   font-size: 10px;
 }
 
+.lobby-gear-btn {
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  border-radius: 6px;
+  border: 1px solid rgba(244, 240, 232, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ivory);
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.lobby-gear-btn:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(245, 166, 35, 0.12);
+}
+
+.settings-panel {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(244, 240, 232, 0.12);
+  text-align: left;
+}
+
+.settings-group-title {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--crimson);
+  border-bottom: 1px solid rgba(244, 240, 232, 0.09);
+  padding-bottom: 5px;
+}
+
+.sens-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.sens-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--ivory);
+}
+
+.sens-head strong {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sens-slider {
+  width: 100%;
+  accent-color: var(--crimson);
+  height: 6px;
+  cursor: pointer;
+}
+
+.settings-inline-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.audio-setting-row {
+  display: grid;
+  grid-template-columns: 102px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.audio-toggle-btn {
+  width: 100%;
+  text-align: center;
+}
+
+.audio-pct {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gold);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .mode-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -7,6 +7,8 @@ class SoundEngine {
     this.noiseBuffer = null;
     this.sfxEnabled = true;
     this.musicEnabled = true;
+    this.sfxVolume = 0.9;
+    this.musicVolume = 0.52;
     this.musicTimer = null;
     this.step = 0;
     this.tempoFactor = 1.0;
@@ -29,10 +31,10 @@ class SoundEngine {
       this.master.gain.value = 0.85;
 
       this.sfxBus = this.ctx.createGain();
-      this.sfxBus.gain.value = 0.9;
+      this.sfxBus.gain.value = this.sfxVolume;
 
       this.musicBus = this.ctx.createGain();
-      this.musicBus.gain.value = 0.52;
+      this.musicBus.gain.value = this.musicVolume;
 
       this.sfxBus.connect(comp);
       this.musicBus.connect(comp);
@@ -54,6 +56,27 @@ class SoundEngine {
 
   setTempoFactor(factor) {
     this.tempoFactor = Math.max(0.8, Math.min(1.5, factor));
+  }
+
+  setSfxVolume(vol) {
+    this.sfxVolume = Math.max(0, Math.min(1, Number(vol) || 0));
+    if (this.sfxBus) this.sfxBus.gain.value = this.sfxVolume;
+  }
+
+  setMusicVolume(vol) {
+    this.musicVolume = Math.max(0, Math.min(1, Number(vol) || 0));
+    if (this.musicBus) this.musicBus.gain.value = this.musicVolume;
+  }
+
+  setSfxEnabled(on) {
+    this.sfxEnabled = Boolean(on);
+    return this.sfxEnabled;
+  }
+
+  setMusicEnabled(on) {
+    this.musicEnabled = Boolean(on);
+    if (!this.musicEnabled) this.stopMusic();
+    return this.musicEnabled;
   }
 
   toggleSfx() {

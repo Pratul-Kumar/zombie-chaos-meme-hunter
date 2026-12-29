@@ -164,6 +164,7 @@
           <div class="lobby-badges">
             <span class="tag tag-coins">COINS: <span id="lobby-coins">0</span></span>
             <span class="tag tag-gold">BEST: <span id="best-score-start">0</span></span>
+            <button id="btn-lobby-settings" class="lobby-gear-btn" type="button" title="Game Settings">⚙ SETTINGS</button>
           </div>
         </div>
 
@@ -267,14 +268,48 @@
 
     <!-- Pause & Settings Modal -->
     <section id="screen-pause" class="overlay-screen hidden">
-      <div class="panel small-panel">
-        <div class="modal-kicker">TACTICAL PAUSE</div>
-        <h2>MISSION PAUSED</h2>
-        <p class="subtitle">Audio preferences.</p>
+      <div class="panel small-panel settings-panel">
+        <div id="pause-kicker" class="modal-kicker">TACTICAL PAUSE</div>
+        <h2 id="pause-title">SETTINGS</h2>
+        <p class="subtitle">Sensitivity control, audio &amp; music.</p>
 
-        <div class="pause-toggles">
-          <button id="btn-music" class="hud-btn toggle-pill" type="button">BEAT: ON</button>
-          <button id="btn-sfx" class="hud-btn toggle-pill" type="button">SFX: ON</button>
+        <div class="settings-group">
+          <div class="settings-group-title">SENSITIVITY CONTROL</div>
+          <label class="sens-row" for="range-touch-sens">
+            <div class="sens-head">
+              <span>TOUCH LOOK SENSITIVITY</span>
+              <strong id="val-touch-sens">1.0x</strong>
+            </div>
+            <input id="range-touch-sens" class="sens-slider" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+          </label>
+
+          <label class="sens-row" for="range-mouse-sens">
+            <div class="sens-head">
+              <span>MOUSE AIM SENSITIVITY</span>
+              <strong id="val-mouse-sens">1.0x</strong>
+            </div>
+            <input id="range-mouse-sens" class="sens-slider" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+          </label>
+
+          <div class="settings-inline-actions">
+            <button id="btn-swipe-boost" class="hud-btn toggle-pill" type="button">SWIPE BOOST: ON</button>
+            <button id="btn-sens-reset" class="hud-btn toggle-pill" type="button">RESET</button>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">AUDIO &amp; MUSIC</div>
+          <div class="audio-setting-row">
+            <button id="btn-sfx" class="hud-btn toggle-pill audio-toggle-btn" type="button">AUDIO: ON</button>
+            <input id="range-sfx-vol" class="sens-slider" type="range" min="0" max="100" step="5" value="90" aria-label="Audio Volume" />
+            <strong id="val-sfx-vol" class="audio-pct">90%</strong>
+          </div>
+
+          <div class="audio-setting-row">
+            <button id="btn-music" class="hud-btn toggle-pill audio-toggle-btn" type="button">MUSIC: ON</button>
+            <input id="range-music-vol" class="sens-slider" type="range" min="0" max="100" step="5" value="52" aria-label="Music Volume" />
+            <strong id="val-music-vol" class="audio-pct">52%</strong>
+          </div>
         </div>
 
         <div class="stack-btns">
