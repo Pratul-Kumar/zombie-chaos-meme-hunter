@@ -3,6 +3,13 @@ import { CSM } from '../vendor/three/jsm/csm/CSM.js';
 import { sound } from './audio.js';
 import { memes } from './memes.js';
 import {
+  initFirebaseAuth,
+  signInWithGoogle,
+  signOutGoogle,
+  loadCloudProgress,
+  saveCloudProgress
+} from './firebase.js';
+import {
   WEAPONS,
   ZOMBIE_TYPES,
   BOSS_TYPES,
@@ -146,6 +153,12 @@ const el = {
   bestScoreStart: document.getElementById('best-score-start'),
   lobbyCoins: document.getElementById('lobby-coins'),
   lobbyEquippedName: document.getElementById('lobby-equipped-name'),
+  btnGoogleSignIn: document.getElementById('btn-google-signin'),
+  btnGoogleSignOut: document.getElementById('btn-google-signout'),
+  userProfilePill: document.getElementById('user-profile-pill'),
+  userAvatar: document.getElementById('user-avatar'),
+  userName: document.getElementById('user-name'),
+  authStatus: document.getElementById('auth-status'),
   storeGrid: document.getElementById('store-grid'),
   storeCoins: document.getElementById('store-coins'),
   storeEquippedLabel: document.getElementById('store-equipped-label'),
@@ -200,9 +213,28 @@ function handleResize() {
 }
 window.addEventListener('resize', handleResize);
 
-function loadArmory() {
+let currentUser = null;
+
+function setAuthStatus(msg = '', isError = false) {
+  if (!el.authStatus) return;
+  if (!msg) {
+    el.authStatus.textContent = '';
+    el.authStatus.classList.add('hidden');
+    el.authStatus.classList.remove('error');
+    return;
+  }
+  el.authStatus.textContent = msg;
+  el.authStatus.classList.remove('hidden');
+  el.authStatus.classList.toggle('error', isError);
+}
+
+function getArmoryKey(uid = null) {
+  return uid ? `${ARMORY_STORAGE_KEY}_${uid}` : ARMORY_STORAGE_KEY;
+}
+
+function loadArmory(uid = null) {
   try {
-    const raw = localStorage.getItem(ARMORY_STORAGE_KEY);
+    const raw = localStorage.getItem(getArmoryKey(uid));
     if (raw) {
       const parsed = JSON.parse(raw);
       const owned = Array.isArray(parsed.owned) && parsed.owned.length > 0 ? parsed.owned : ['blaster', 'bonk'];
@@ -233,7 +265,17 @@ const armory = loadArmory();
 
 function saveArmory() {
   try {
-    localStorage.setItem(ARMORY_STORAGE_KEY, JSON.stringify(armory));
+    localStorage.setItem(getArmoryKey(null), JSON.stringify(armory));
+    if (currentUser) {
+      localStorage.setItem(getArmoryKey(currentUser.uid), JSON.stringify(armory));
+      saveCloudProgress(currentUser.uid, {
+        bestScore: state.bestScore,
+        coins: armory.coins,
+        owned: armory.owned,
+        upgrades: armory.upgrades,
+        equippedId: armory.equippedId
+      });
+    }
   } catch {
     // Ignore storage quota errors
   }
@@ -255,6 +297,7 @@ function syncLobbyLoadout() {
   if (el.lobbyEquippedName) el.lobbyEquippedName.textContent = `${eq.icon} ${eq.name} (LV.${lvl})`;
   if (el.storeCoins) el.storeCoins.textContent = armory.coins.toLocaleString();
   if (el.storeEquippedLabel) el.storeEquippedLabel.textContent = `${eq.icon} ${eq.name} (LV.${lvl})`;
+  if (el.bestScoreStart) el.bestScoreStart.textContent = state.bestScore.toLocaleString();
 }
 
 // Game State
@@ -934,6 +977,9 @@ function killZombie(z) {
   if (state.score > state.bestScore) {
     state.bestScore = state.score;
     localStorage.setItem(STORAGE_KEY, String(state.bestScore));
+    if (currentUser) {
+      localStorage.setItem(`${STORAGE_KEY}_${currentUser.uid}`, String(state.bestScore));
+    }
   }
 
   state.chaosCharge = Math.min(100, state.chaosCharge + (z.isBoss ? 45 : 5));
@@ -1076,6 +1122,7 @@ function winGame() {
   document.getElementById('win-kills').textContent = String(state.kills);
   document.getElementById('win-combo').textContent = `x${state.maxCombo}`;
   el.bestScoreStart.textContent = state.bestScore.toLocaleString();
+  saveArmory();
   el.screenWin.classList.remove('hidden');
 }
 
@@ -1100,6 +1147,7 @@ function endGame(reason) {
   document.getElementById('go-combo').textContent = `x${state.maxCombo}`;
   document.getElementById('go-chaos').textContent = String(state.chaosEventsTriggered);
   el.bestScoreStart.textContent = state.bestScore.toLocaleString();
+  saveArmory();
   el.screenGameover.classList.remove('hidden');
 }
 
@@ -2231,6 +2279,77 @@ document.getElementById('btn-restart-pause').addEventListener('click', startNewR
 document.getElementById('btn-resume').addEventListener('click', togglePause);
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 el.btnCam.addEventListener('click', toggleCameraMode);
+
+el.btnGoogleSignIn.addEventListener('click', async () => {
+  sound.ensureContext();
+  el.btnGoogleSignIn.disabled = true;
+  setAuthStatus('Connecting to Google...');
+  const res = await signInWithGoogle();
+  el.btnGoogleSignIn.disabled = false;
+  if (res.error) {
+    setAuthStatus(res.error, true);
+  } else if (!res.redirecting && res.user) {
+    setAuthStatus(`Signed in as ${res.user.displayName || res.user.email}`);
+  }
+});
+
+el.btnGoogleSignOut.addEventListener('click', async () => {
+  await signOutGoogle();
+  setAuthStatus('Signed out.');
+});
+
+initFirebaseAuth(async (user) => {
+  currentUser = user;
+  if (user) {
+    el.btnGoogleSignIn.classList.add('hidden');
+    el.userProfilePill.classList.remove('hidden');
+    el.userName.textContent = user.displayName || user.email || 'Hunter';
+    if (user.photoURL) {
+      el.userAvatar.src = user.photoURL;
+      el.userAvatar.classList.remove('hidden');
+    } else {
+      el.userAvatar.classList.add('hidden');
+    }
+
+    // Merge local UID cache & Firestore cloud progress if available
+    const localUidSave = loadArmory(user.uid);
+    const cloud = await loadCloudProgress(user.uid);
+
+    const mergedOwned = new Set([
+      ...armory.owned,
+      ...localUidSave.owned,
+      ...(Array.isArray(cloud?.owned) ? cloud.owned : [])
+    ]);
+    armory.owned = Array.from(mergedOwned);
+
+    const allUpgrades = { ...armory.upgrades };
+    for (const src of [localUidSave.upgrades, cloud?.upgrades]) {
+      if (!src || typeof src !== 'object') continue;
+      for (const [k, v] of Object.entries(src)) {
+        allUpgrades[k] = Math.max(allUpgrades[k] || 1, Number(v) || 1);
+      }
+    }
+    armory.upgrades = allUpgrades;
+    armory.coins = Math.max(armory.coins, localUidSave.coins || 0, Number(cloud?.coins) || 0);
+    if (cloud?.equippedId && armory.owned.includes(cloud.equippedId)) {
+      armory.equippedId = cloud.equippedId;
+    }
+
+    const bestFromCloud = Number(cloud?.bestScore) || 0;
+    const bestFromUid = Number(localStorage.getItem(`${STORAGE_KEY}_${user.uid}`) || 0);
+    state.bestScore = Math.max(state.bestScore, bestFromCloud, bestFromUid);
+    localStorage.setItem(STORAGE_KEY, String(state.bestScore));
+    localStorage.setItem(`${STORAGE_KEY}_${user.uid}`, String(state.bestScore));
+
+    saveArmory();
+    syncLobbyLoadout();
+    if (state.phase === 'store') renderArmoryStore();
+    setAuthStatus('');
+  } else {
+    el.btnGoogleSignIn.classList.remove('hidden');
+    el.userProfilePill.classList.add('hidden');
+  }
+});
 
 el.mobWpnPrev.addEventListener('click', (e) => {
   e.stopPropagation();
