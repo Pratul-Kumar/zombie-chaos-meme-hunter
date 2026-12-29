@@ -6,6 +6,13 @@
   <meta name="theme-color" content="#0f1020" />
   <title>ZOMBIE CHAOS: MEME HUNTER</title>
   <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="game-shell">
@@ -27,38 +34,54 @@
     <!-- Top HUD -->
     <header id="hud-top" class="hud hidden">
       <div class="hud-left">
-        <div class="stat-pill hp-pill">
-          <span class="pill-label">HP</span>
-          <div class="bar-track">
+        <div id="hp-card" class="stat-pill hp-pill">
+          <div class="pill-head">
+            <span class="pill-label">❤️ HEALTH</span>
+            <span id="hp-text" class="pill-value hp-value">100 / 100</span>
+          </div>
+          <div class="bar-track hp-track">
             <div id="hp-bar" class="bar-fill hp-fill"></div>
           </div>
-          <span id="hp-text" class="pill-value">100 / 100</span>
         </div>
 
         <div class="stat-pill chaos-pill">
-          <span class="pill-label">CHAOS ULT [E / RMB]</span>
+          <div class="pill-head">
+            <span class="pill-label">⚡ CHAOS ULT [E / RMB]</span>
+            <span id="chaos-text" class="pill-value chaos-value">0%</span>
+          </div>
           <div class="bar-track">
             <div id="chaos-bar" class="bar-fill chaos-fill"></div>
           </div>
-          <span id="chaos-text" class="pill-value">0%</span>
         </div>
 
         <div class="mini-pills">
           <div class="mini-badge" id="dash-badge">DASH [SHIFT]: READY</div>
-          <div class="mini-badge hidden" id="shield-badge">UNO REVERSE ACTIVE</div>
-          <div class="mini-badge hidden" id="dew-badge">GAMER FUEL</div>
+          <div class="mini-badge hidden" id="shield-badge">🃏 UNO REVERSE</div>
+          <div class="mini-badge hidden" id="dew-badge">🥤 GAMER FUEL</div>
         </div>
       </div>
 
       <div class="hud-center">
         <div class="wave-box">
           <div class="wave-row">
-            <span id="wave-label">LEVEL 1 / 10</span>
+            <span id="wave-label">🏆 LEVEL 1 / 10</span>
             <span class="dot">•</span>
-            <span id="zombies-left">0 LEFT</span>
+            <span id="zombies-left">14 LEFT</span>
           </div>
-          <div id="score-label" class="score-text">SCORE: 0</div>
-          <div id="combo-badge" class="combo-badge hidden">x1 COMBO!</div>
+          <div class="combat-stats-row">
+            <div class="combat-stat kills-stat">
+              <span class="cs-label">💀 KILLS</span>
+              <strong id="kills-text" class="cs-val">0</strong>
+            </div>
+            <div class="combat-stat score-stat">
+              <span class="cs-label">⭐ SCORE</span>
+              <strong id="score-label" class="cs-val">0</strong>
+            </div>
+            <div class="combat-stat combo-stat" id="combo-card">
+              <span class="cs-label">🔥 COMBO</span>
+              <strong id="combo-badge" class="cs-val">x1</strong>
+            </div>
+          </div>
         </div>
 
         <div id="chaos-event-banner" class="chaos-banner hidden">
@@ -76,10 +99,10 @@
 
       <div class="hud-right">
         <div class="top-actions">
-          <div class="coin-pill">🪙 <span id="coins-text">0</span></div>
+          <div class="coin-pill" title="Bonus Coins">🪙 <span id="coins-text">0</span></div>
           <button id="btn-touch" class="hud-btn" title="Toggle Phone Touch Controls">📱 TOUCH</button>
           <button id="btn-cam" class="hud-btn" title="Toggle 1st/3rd Person Camera (V)">📷 FPS [V]</button>
-          <button id="btn-shop-hud" class="hud-btn" title="Open Meme Shop (B)">🛒 SHOP [B]</button>
+          <button id="btn-full" class="hud-btn" title="Fullscreen">⛶</button>
           <button id="btn-music" class="hud-btn" title="Toggle Synth Beat (M)">🎵 BEAT: ON</button>
           <button id="btn-sfx" class="hud-btn" title="Toggle SFX">🔊 SFX</button>
           <button id="btn-pause" class="hud-btn" title="Pause (Esc/P)">⏸</button>
@@ -92,7 +115,7 @@
     <footer id="hud-bottom" class="hud hidden">
       <div id="weapon-bar" class="weapon-bar"></div>
       <div class="controls-hint">
-        WASD Move • Mouse Look &amp; Shoot • Space Jump • Shift Yeet Dash • V FPS/3RD Cam • 1-6 Weapons • E / RMB Ult • B Shop
+        WASD Move • Mouse Look &amp; Shoot • Space Jump • Shift Dash • V FPS/3RD Cam • 1-6 Weapons • E / RMB Ult
       </div>
     </footer>
 
@@ -138,34 +161,6 @@
       </div>
     </section>
 
-    <!-- Meme Shop Modal -->
-    <section id="screen-shop" class="overlay-screen hidden">
-      <div class="panel shop-panel">
-        <div class="shop-header">
-          <div>
-            <h2>🛒 DANK ARMORY &amp; UPGRADES</h2>
-            <p class="shop-sub">Spend your hard-earned MemeCoins before the next horde arrives!</p>
-          </div>
-          <div class="shop-coins">🪙 <span id="shop-coins-text">0</span></div>
-        </div>
-
-        <div class="shop-sections">
-          <div>
-            <h3>🔫 MEME WEAPONS</h3>
-            <div id="shop-weapons" class="shop-grid"></div>
-          </div>
-          <div>
-            <h3>⚡ HUNTER PERKS &amp; HEALS</h3>
-            <div id="shop-perks" class="shop-grid"></div>
-          </div>
-        </div>
-
-        <div class="shop-footer">
-          <button id="btn-close-shop" class="primary-btn">NEXT WAVE / RESUME HUNT ▶</button>
-        </div>
-      </div>
-    </section>
-
     <!-- Pause Modal -->
     <section id="screen-pause" class="overlay-screen hidden">
       <div class="panel small-panel">
@@ -173,7 +168,6 @@
         <p class="subtitle">The zombies are politely waiting for you.</p>
         <div class="stack-btns">
           <button id="btn-resume" class="primary-btn">RESUME CHAOS</button>
-          <button id="btn-open-shop-pause" class="secondary-btn">OPEN MEME SHOP</button>
           <button id="btn-restart-pause" class="danger-btn">RESTART RUN</button>
         </div>
       </div>

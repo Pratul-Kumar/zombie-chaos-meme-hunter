@@ -15,7 +15,7 @@ export const MEME_SLOTS = {
     cooldown: 9.0,
     maxDurationMs: 4500,
     randomStart: true,
-    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
+    src: null
   },
   playerHit: {
     label: 'PLAYER BONKED',
@@ -24,7 +24,7 @@ export const MEME_SLOTS = {
     cooldown: 6.5,
     maxDurationMs: 4000,
     randomStart: true,
-    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
+    src: null
   },
   lowHealth: {
     label: 'LOW HEALTH',
@@ -33,7 +33,7 @@ export const MEME_SLOTS = {
     cooldown: 11.0,
     maxDurationMs: 4500,
     randomStart: true,
-    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
+    src: null
   },
   killStreak: {
     label: '4+ KILL STREAK!',

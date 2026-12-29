@@ -185,10 +185,16 @@ class SoundEngine {
     this._osc(base, 0.08, 'triangle', 0.08, base * 1.15);
   }
 
-  zombieGroan() {
+  zombieGroan(intensity = 0.3) {
     if (!this.sfxEnabled) return;
-    const f = 95 + Math.random() * 45;
-    this._osc(f, 0.34, 'sawtooth', 0.055, f * 0.74);
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const vol = Math.max(0.01, Math.min(1, intensity));
+    const f = 82 + Math.random() * 44;
+    // Layered low-intensity zombie vocal growl (~30% intensity)
+    this._osc(f, 0.42, 'sawtooth', 0.095 * vol, f * 0.68);
+    this._osc(f * 1.48, 0.36, 'triangle', 0.065 * vol, f * 0.92, 0.03);
+    this._noise(0.28, 0.075 * vol, 'bandpass', 520 + Math.random() * 220, 2.2);
   }
 
   coin() {

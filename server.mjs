@@ -27,13 +27,9 @@ const server = http.createServer(async (req, res) => {
     if (relPath === '/') relPath = '/index.html';
 
     const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
-    let filePath = path.join(__dirname, safePath);
+    const filePath = path.join(__dirname, safePath);
 
-    if (relPath.startsWith('/vendor/three/')) {
-      const sub = relPath.slice('/vendor/three/'.length);
-      const safeSub = path.normalize(sub).replace(/^(\.\.[/\\])+/, '');
-      filePath = path.join(__dirname, 'node_modules', 'three', 'build', safeSub);
-    } else if (!filePath.startsWith(__dirname)) {
+    if (!filePath.startsWith(__dirname)) {
       res.writeHead(403);
       res.end('Forbidden');
       return;
