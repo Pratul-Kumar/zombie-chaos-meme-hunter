@@ -21,8 +21,19 @@ import {
 } from './models3d.js';
 
 const STORAGE_KEY = 'zombie_chaos_best_score_v1';
+const ARMORY_STORAGE_KEY = 'zombie_chaos_armory_v1';
 const MAX_CAMPAIGN_LEVEL = 10;
-const isMobileDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth <= 820;
+
+function detectMobileViewport() {
+  return (
+    ('ontouchstart' in window) ||
+    navigator.maxTouchPoints > 0 ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    window.innerWidth <= 900
+  );
+}
+
+const isMobileDevice = detectMobileViewport();
 
 const canvas = document.getElementById('game-canvas');
 
@@ -37,8 +48,8 @@ renderer.toneMappingExposure = 1.12;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x89c4eb);
-scene.fog = new THREE.FogExp2(0xbfd8eb, 0.0062);
+scene.background = new THREE.Color(0x4c627d);
+scene.fog = new THREE.FogExp2(0x9a8c8a, 0.0058);
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 240);
 camera.rotation.order = 'YXZ';
@@ -81,6 +92,10 @@ const viewModelMount = new THREE.Group();
 camera.add(viewModelMount);
 let currentViewModel = null;
 let viewRecoil = 0;
+let hitmarkerTimer = 0;
+let bloomTimer = 0;
+let swayX = 0;
+let swayY = 0;
 
 // 3rd-person player avatar
 const playerAvatar = createPlayerMesh(setupCsmMat);
@@ -91,6 +106,7 @@ scene.add(playerAvatar.group);
 const el = {
   chaosFrame: document.getElementById('chaos-frame'),
   crosshair: document.getElementById('crosshair'),
+  hitmarker: document.getElementById('hitmarker'),
   pointerHint: document.getElementById('pointer-hint'),
   hudTop: document.getElementById('hud-top'),
   hudBottom: document.getElementById('hud-bottom'),
@@ -101,6 +117,7 @@ const el = {
   chaosText: document.getElementById('chaos-text'),
   chaosPill: document.querySelector('.chaos-pill'),
   dashBadge: document.getElementById('dash-badge'),
+  dashState: document.querySelector('#dash-badge .ab-state'),
   shieldBadge: document.getElementById('shield-badge'),
   dewBadge: document.getElementById('dew-badge'),
   waveLabel: document.getElementById('wave-label'),
@@ -109,19 +126,29 @@ const el = {
   scoreLabel: document.getElementById('score-label'),
   comboCard: document.getElementById('combo-card'),
   comboBadge: document.getElementById('combo-badge'),
-  chaosEventBanner: document.getElementById('chaos-event-banner'),
-  chaosEventText: document.getElementById('chaos-event-text'),
   bossHud: document.getElementById('boss-hud'),
   bossName: document.getElementById('boss-name'),
   bossBar: document.getElementById('boss-bar'),
-  coinsText: document.getElementById('coins-text'),
   killfeed: document.getElementById('killfeed'),
   weaponBar: document.getElementById('weapon-bar'),
+  mobWpnPrev: document.getElementById('mob-wpn-prev'),
+  mobWpnNext: document.getElementById('mob-wpn-next'),
+  mobWpnCycle: document.getElementById('mob-wpn-cycle'),
+  mobWpnIcon: document.getElementById('mob-wpn-icon'),
+  mobWpnName: document.getElementById('mob-wpn-name'),
+  mobWpnLvl: document.getElementById('mob-wpn-lvl'),
+  mobWpnDots: document.getElementById('mob-wpn-dots'),
   screenStart: document.getElementById('screen-start'),
+  screenStore: document.getElementById('screen-store'),
   screenPause: document.getElementById('screen-pause'),
   screenWin: document.getElementById('screen-win'),
   screenGameover: document.getElementById('screen-gameover'),
   bestScoreStart: document.getElementById('best-score-start'),
+  lobbyCoins: document.getElementById('lobby-coins'),
+  lobbyEquippedName: document.getElementById('lobby-equipped-name'),
+  storeGrid: document.getElementById('store-grid'),
+  storeCoins: document.getElementById('store-coins'),
+  storeEquippedLabel: document.getElementById('store-equipped-label'),
   waveToast: document.getElementById('wave-toast'),
   waveToastTitle: document.getElementById('wave-toast-title'),
   waveToastSub: document.getElementById('wave-toast-sub'),
@@ -129,14 +156,16 @@ const el = {
   memeToastTitle: document.getElementById('meme-toast-title'),
   memeToastText: document.getElementById('meme-toast-text'),
   touchControls: document.getElementById('touch-controls'),
+  joyZone: document.getElementById('joy-zone'),
   joyBase: document.getElementById('joy-base'),
   joyKnob: document.getElementById('joy-knob'),
   touchLookZone: document.getElementById('touch-look-zone'),
   touchFire: document.getElementById('touch-fire'),
   touchJump: document.getElementById('touch-jump'),
   touchDash: document.getElementById('touch-dash'),
+  touchDashCd: document.getElementById('touch-dash-cd'),
   touchUlt: document.getElementById('touch-ult'),
-  btnTouch: document.getElementById('btn-touch'),
+  touchUltPct: document.getElementById('touch-ult-pct'),
   btnCam: document.getElementById('btn-cam'),
   btnMusic: document.getElementById('btn-music'),
   btnSfx: document.getElementById('btn-sfx')
@@ -153,23 +182,91 @@ const touchInput = {
   firing: false
 };
 
+function applyLayoutMode() {
+  const useMobile = detectMobileViewport();
+  touchInput.enabled = useMobile;
+  document.body.classList.toggle('layout-mobile', useMobile);
+  document.body.classList.toggle('layout-desktop', !useMobile);
+
+  if (typeof syncTouchVisibility === 'function') syncTouchVisibility();
+  if (typeof updatePointerHint === 'function') updatePointerHint();
+}
+
 function handleResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  applyLayoutMode();
 }
 window.addEventListener('resize', handleResize);
 
+function loadArmory() {
+  try {
+    const raw = localStorage.getItem(ARMORY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const owned = Array.isArray(parsed.owned) && parsed.owned.length > 0 ? parsed.owned : ['blaster', 'bonk'];
+      const upgrades = parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {};
+      owned.forEach((id) => {
+        if (!upgrades[id]) upgrades[id] = 1;
+      });
+      const equippedId = owned.includes(parsed.equippedId) ? parsed.equippedId : owned[0];
+      return {
+        coins: Math.max(0, Number(parsed.coins) || 0),
+        owned,
+        upgrades,
+        equippedId
+      };
+    }
+  } catch {
+    // Fallback to default armory
+  }
+  return {
+    coins: 150,
+    owned: ['blaster', 'bonk'],
+    upgrades: { blaster: 1, bonk: 1 },
+    equippedId: 'blaster'
+  };
+}
+
+const armory = loadArmory();
+
+function saveArmory() {
+  try {
+    localStorage.setItem(ARMORY_STORAGE_KEY, JSON.stringify(armory));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function addCoins(amount) {
+  const gain = Math.max(0, Math.round(amount));
+  if (!gain) return;
+  state.coins += gain;
+  armory.coins += gain;
+  saveArmory();
+  syncLobbyLoadout();
+}
+
+function syncLobbyLoadout() {
+  const eq = WEAPONS.find((w) => w.id === armory.equippedId) || WEAPONS[0];
+  const lvl = armory.upgrades[eq.id] || 1;
+  if (el.lobbyCoins) el.lobbyCoins.textContent = armory.coins.toLocaleString();
+  if (el.lobbyEquippedName) el.lobbyEquippedName.textContent = `${eq.icon} ${eq.name} (LV.${lvl})`;
+  if (el.storeCoins) el.storeCoins.textContent = armory.coins.toLocaleString();
+  if (el.storeEquippedLabel) el.storeEquippedLabel.textContent = `${eq.icon} ${eq.name} (LV.${lvl})`;
+}
+
 // Game State
 const state = {
-  phase: 'start', // start | playing | shop | paused | win | gameover
+  phase: 'start', // start | store | playing | paused | win | gameover
   mode: 'normal', // normal | turbo | onehp
   camMode: 'fps', // fps | tps
   endlessMode: false,
   time: 0,
   score: 0,
   bestScore: Number(localStorage.getItem(STORAGE_KEY) || 0),
-  coins: 0,
+  coins: armory.coins,
   kills: 0,
   wave: 1,
   waveKillsTarget: 12,
@@ -191,8 +288,8 @@ const state = {
   shake: 0,
   hitStop: 0,
   toastTimer: 0,
-  unlockedWeapons: new Set(['blaster']),
-  weaponLevels: { blaster: 1 },
+  unlockedWeapons: new Set(armory.owned),
+  weaponLevels: { ...armory.upgrades },
   activeWeaponIndex: 0,
   perkLevels: {
     heal: 0,
@@ -214,6 +311,7 @@ const state = {
 };
 
 el.bestScoreStart.textContent = state.bestScore.toLocaleString();
+syncLobbyLoadout();
 
 function setViewModel(weaponId) {
   if (currentViewModel) {
@@ -222,6 +320,15 @@ function setViewModel(weaponId) {
   currentViewModel = createViewModel(weaponId);
   viewModelMount.add(currentViewModel);
   viewModelMount.position.set(0.36, -0.32, -0.58);
+
+  if (playerAvatar.weaponMount) {
+    while (playerAvatar.weaponMount.children.length > 0) {
+      playerAvatar.weaponMount.remove(playerAvatar.weaponMount.children[0]);
+    }
+    const tpModel = createViewModel(weaponId);
+    if (tpModel.userData.muzzleFlash) tpModel.userData.muzzleFlash.visible = false;
+    playerAvatar.weaponMount.add(tpModel);
+  }
 }
 
 function createPlayer() {
@@ -278,7 +385,6 @@ function clearWorldEntities() {
 function syncTouchVisibility() {
   const show = state.phase === 'playing' && touchInput.enabled;
   el.touchControls.classList.toggle('hidden', !show);
-  el.btnTouch.textContent = touchInput.enabled ? '📱 TOUCH: ON' : '📱 TOUCH';
 }
 
 function startNewRun() {
@@ -292,7 +398,7 @@ function startNewRun() {
   state.endlessMode = false;
   state.time = 0;
   state.score = 0;
-  state.coins = state.mode === 'turbo' ? 40 : 0;
+  state.coins = armory.coins;
   state.kills = 0;
   state.wave = 1;
   state.combo = 1;
@@ -305,25 +411,31 @@ function startNewRun() {
   state.activeChaos = null;
   state.shake = 0;
   state.hitStop = 0;
+  hitmarkerTimer = 0;
+  bloomTimer = 0;
 
-  state.unlockedWeapons = new Set(['blaster', 'bonk']);
-  state.weaponLevels = { blaster: 1, bonk: 1 };
-  state.activeWeaponIndex = 0;
+  state.unlockedWeapons = new Set(armory.owned);
+  state.weaponLevels = { ...armory.upgrades };
+  const eqIdx = WEAPONS.findIndex((w) => w.id === armory.equippedId && state.unlockedWeapons.has(w.id));
+  state.activeWeaponIndex = eqIdx >= 0 ? eqIdx : 0;
   state.perkLevels = { heal: 0, damage: 0, firerate: 0, speed: 0, maxhp: 0, magnet: 0 };
 
   state.player = createPlayer();
-  setViewModel('blaster');
+  setViewModel(getActiveWeapon().id);
 
   el.killfeed.innerHTML = '';
+  el.memeToast.classList.add('hidden');
+  el.hitmarker.classList.add('hidden');
+  el.chaosFrame.classList.add('hidden');
   el.screenStart.classList.add('hidden');
+  el.screenStore.classList.add('hidden');
   el.screenPause.classList.add('hidden');
   el.screenWin.classList.add('hidden');
   el.screenGameover.classList.add('hidden');
   el.hudTop.classList.remove('hidden');
   el.hudBottom.classList.remove('hidden');
   el.crosshair.classList.remove('hidden');
-  updatePointerHint();
-  syncTouchVisibility();
+  applyLayoutMode();
 
   beginWave(1);
   renderWeaponBar();
@@ -332,18 +444,21 @@ function startNewRun() {
 
 function updatePointerHint() {
   const locked = document.pointerLockElement === canvas;
-  const show = state.phase === 'playing' && !locked && !touchInput.enabled && !isMobileDevice;
+  const show = state.phase === 'playing' && !locked && !touchInput.enabled;
   el.pointerHint.classList.toggle('hidden', !show);
 }
 document.addEventListener('pointerlockchange', updatePointerHint);
+applyLayoutMode();
 
 const WEAPON_UNLOCK_LEVEL = {
   blaster: 1,
   bonk: 1,
-  taco: 2,
-  nyan: 3,
-  dubstep: 4,
-  nokia: 5
+  smg: 2,
+  taco: 3,
+  nyan: 4,
+  dubstep: 5,
+  nokia: 6,
+  minigun: 7
 };
 
 function beginWave(waveNum) {
@@ -354,24 +469,11 @@ function beginWave(waveNum) {
   state.spawnTimer = 0.5;
   state.waveKillsTarget = Math.round(9 + waveNum * 4.5);
 
-  // Auto-unlock new meme weapons & scale hunter power on level up
-  let newUnlockName = null;
-  for (const w of WEAPONS) {
-    const reqLvl = WEAPON_UNLOCK_LEVEL[w.id] || 1;
-    if (waveNum >= reqLvl && !state.unlockedWeapons.has(w.id)) {
-      state.unlockedWeapons.add(w.id);
-      state.weaponLevels[w.id] = 1;
-      newUnlockName = `${w.icon} ${w.name}`;
-    } else if (state.unlockedWeapons.has(w.id) && waveNum > 1 && waveNum % 2 === 1) {
-      state.weaponLevels[w.id] = Math.min(5, (state.weaponLevels[w.id] || 1) + 1);
+  if (waveNum > 1) {
+    addCoins(30 + waveNum * 6);
+    if (state.player && state.mode !== 'onehp') {
+      state.player.hp = Math.min(state.player.maxHp, state.player.hp + 25);
     }
-  }
-  if (newUnlockName) {
-    pushKillfeed(`🔓 UNLOCKED: ${newUnlockName}!`, true);
-    renderWeaponBar();
-  }
-  if (waveNum > 1 && state.player && state.mode !== 'onehp') {
-    state.player.hp = Math.min(state.player.maxHp, state.player.hp + 25);
   }
 
   const isBossWave = waveNum % 3 === 0 || waveNum === MAX_CAMPAIGN_LEVEL;
@@ -398,7 +500,7 @@ function showWaveToast(title, sub) {
   el.waveToastTitle.textContent = title;
   el.waveToastSub.textContent = sub;
   el.waveToast.classList.remove('hidden');
-  state.toastTimer = 2.4;
+  state.toastTimer = 1.8;
 }
 
 function pushKillfeed(text, isChaos = false) {
@@ -406,12 +508,12 @@ function pushKillfeed(text, isChaos = false) {
   item.className = `killfeed-item${isChaos ? ' chaos' : ''}`;
   item.textContent = text;
   el.killfeed.prepend(item);
-  while (el.killfeed.children.length > 5) {
+  while (el.killfeed.children.length > 4) {
     el.killfeed.lastChild.remove();
   }
   setTimeout(() => {
     if (item.parentNode) item.remove();
-  }, 5500);
+  }, 3800);
 }
 
 function addFloatingText(x, y, z, text, color = '#ffffff', size = 42) {
@@ -597,11 +699,20 @@ function fireWeapon() {
   const weapon = getActiveWeapon();
   const stats = getWeaponStats(weapon);
   p.fireCooldown = stats.cooldown;
-  viewRecoil = weapon.type === 'melee' ? 1.0 : 0.45;
+  viewRecoil = weapon.recoil || (weapon.type === 'melee' ? 1.0 : 0.45);
+  bloomTimer = 0.09;
+  el.crosshair.classList.add('bloom');
+
   if (weapon.type !== 'melee') {
     muzzleLight.color.set(weapon.color);
-    muzzleLight.intensity = 3.2;
+    muzzleLight.intensity = 3.6;
     muzzleFlashTimer = 0.055;
+    if (currentViewModel && currentViewModel.userData.muzzleFlash) {
+      const mf = currentViewModel.userData.muzzleFlash;
+      mf.visible = true;
+      mf.rotation.z = Math.random() * Math.PI * 2;
+      mf.scale.setScalar(0.85 + Math.random() * 0.5);
+    }
   }
 
   const forward = getAimDirection();
@@ -637,6 +748,8 @@ function fireWeapon() {
   }
 
   if (weapon.id === 'blaster') sound.pew();
+  else if (weapon.id === 'smg') sound.smg();
+  else if (weapon.id === 'minigun') sound.minigun();
   else if (weapon.id === 'taco') sound.shotgun();
   else if (weapon.id === 'nyan') sound.rainbow();
   else if (weapon.id === 'dubstep') sound.bassDrop();
@@ -698,9 +811,9 @@ function triggerUltimate() {
   state.shake = 0.75;
 
   const p = state.player;
-  spawnShockwave(p.x, 0.4, p.z, 38, 0xff4fd8, 0.7);
-  addFloatingText(p.x, p.y + 3.2, p.z, 'BRAINROT NUKE!!', '#ffd447', 54);
-  pushKillfeed('💥 YOU UNLEASHED THE 3D BRAINROT NUKE!', true);
+  spawnShockwave(p.x, 0.4, p.z, 38, 0xff4655, 0.7);
+  addFloatingText(p.x, p.y + 3.2, p.z, 'BRAINROT NUKE!!', '#f5a623', 54);
+  pushKillfeed('💥 BRAINROT NUKE DETONATED!', true);
 
   // Clear enemy projectiles
   for (let i = state.projectiles.length - 1; i >= 0; i--) {
@@ -737,8 +850,8 @@ function triggerDash() {
   p.dashCooldown = Math.max(0.7, 1.65 - state.perkLevels.speed * 0.16);
 
   sound.dash();
-  addFloatingText(p.x, p.y + 2.4, p.z, 'YEET!', '#3bf0ff', 40);
-  spawnParticles(p.x, p.y + 0.8, p.z, 0x3bf0ff, 12, 7);
+  addFloatingText(p.x, p.y + 2.4, p.z, 'YEET!', '#f5a623', 40);
+  spawnParticles(p.x, p.y + 0.8, p.z, 0xf5a623, 12, 7);
 }
 
 function triggerRandomChaosEvent() {
@@ -754,8 +867,8 @@ function triggerRandomChaosEvent() {
   state.lavaSpawnTimer = 0.4;
 
   sound.airhorn();
-  pushKillfeed(`🌪️ CHAOS EVENT: ${chosen.title}`, true);
-  showWaveToast('CHAOS EVENT!', chosen.title);
+  pushKillfeed(`🌪️ CHAOS: ${chosen.title}`, true);
+  showWaveToast('CHAOS EVENT', chosen.title);
 }
 
 function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
@@ -765,6 +878,10 @@ function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
   const finalDmg = Math.round(amount * (isCrit ? 1.85 : 1));
   sound.hitMarker(isCrit);
   memes.trigger('zombieHit', state.time);
+
+  hitmarkerTimer = 0.1;
+  el.hitmarker.classList.remove('hidden');
+  el.hitmarker.classList.toggle('crit', isCrit || z.hp - finalDmg <= 0);
 
   z.hp -= finalDmg;
   z.hitFlash = 0.11;
@@ -782,7 +899,7 @@ function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
     z.y + (z.isBoss ? 4.8 : 2.6),
     z.z + (Math.random() - 0.5) * 0.8,
     word,
-    isCrit ? '#ffd447' : '#ffffff',
+    isCrit ? '#f5a623' : '#ffffff',
     isCrit ? 48 : 36
   );
   spawnParticles(z.x, z.y + 1.2, z.z, z.color, isCrit ? 9 : 4, 7);
@@ -948,6 +1065,9 @@ function winGame() {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   el.crosshair.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  el.waveToast.classList.add('hidden');
+  el.memeToast.classList.add('hidden');
+  el.chaosFrame.classList.add('hidden');
   syncTouchVisibility();
   memes.trigger('win', state.time, true);
 
@@ -967,6 +1087,9 @@ function endGame(reason) {
   sound.stopMusic();
   el.crosshair.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  el.waveToast.classList.add('hidden');
+  el.memeToast.classList.add('hidden');
+  el.chaosFrame.classList.add('hidden');
   syncTouchVisibility();
   memes.trigger('lose', state.time, true);
   document.getElementById('gameover-reason').textContent = reason.toUpperCase();
@@ -1053,7 +1176,22 @@ function update(dt) {
 
   if (muzzleFlashTimer > 0) {
     muzzleFlashTimer -= dt;
-    if (muzzleFlashTimer <= 0) muzzleLight.intensity = 0;
+    if (muzzleFlashTimer <= 0) {
+      muzzleLight.intensity = 0;
+      if (currentViewModel && currentViewModel.userData.muzzleFlash) {
+        currentViewModel.userData.muzzleFlash.visible = false;
+      }
+    }
+  }
+
+  if (hitmarkerTimer > 0) {
+    hitmarkerTimer -= dt;
+    if (hitmarkerTimer <= 0) el.hitmarker.classList.add('hidden');
+  }
+
+  if (bloomTimer > 0) {
+    bloomTimer -= dt;
+    if (bloomTimer <= 0) el.crosshair.classList.remove('bloom');
   }
 
   if (state.toastTimer > 0) {
@@ -1176,7 +1314,8 @@ function updatePlayer(dt) {
     const speedPerk = 1 + state.perkLevels.speed * 0.12;
     const dewMult = p.dewTimer > 0 ? 1.35 : 1;
     const euroMult = state.activeChaos && state.activeChaos.id === 'eurobeat' ? 1.4 : 1;
-    const spd = p.baseSpeed * speedPerk * dewMult * euroMult;
+    const weaponMoveMult = getActiveWeapon().moveMult || 1;
+    const spd = p.baseSpeed * speedPerk * dewMult * euroMult * weaponMoveMult;
     p.x += moveX * spd * dt;
     p.z += moveZ * spd * dt;
 
@@ -1234,7 +1373,7 @@ function updatePlayer(dt) {
 
 function updateCameraAndViewmodel(dt) {
   const p = state.player;
-  viewRecoil = Math.max(0, viewRecoil - dt * 3.8);
+  viewRecoil = Math.max(0, viewRecoil - dt * 4.2);
 
   const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
   const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
@@ -1243,7 +1382,8 @@ function updateCameraAndViewmodel(dt) {
     playerAvatar.group.visible = false;
     viewModelMount.visible = true;
 
-    const bob = p.onGround && (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD'))
+    const isMoving = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') || Math.hypot(touchInput.moveX, touchInput.moveY) > 0.1;
+    const bob = p.onGround && isMoving
       ? Math.sin(state.time * 13) * 0.04
       : 0;
 
@@ -1251,14 +1391,31 @@ function updateCameraAndViewmodel(dt) {
     camera.rotation.y = p.yaw;
     camera.rotation.x = p.pitch;
 
+    // Smooth tactical idle & stride weapon sway
+    const targetSwayX = (isMoving ? Math.cos(state.time * 6.5) * 0.018 : Math.sin(state.time * 1.8) * 0.004);
+    const targetSwayY = (isMoving ? Math.abs(Math.sin(state.time * 6.5)) * -0.018 : Math.cos(state.time * 2.2) * 0.004);
+    swayX += (targetSwayX - swayX) * Math.min(1, dt * 12);
+    swayY += (targetSwayY - swayY) * Math.min(1, dt * 12);
+    viewModelMount.position.set(0.36 + swayX, -0.32 + swayY, -0.58);
+
     if (currentViewModel) {
       const weapon = getActiveWeapon();
       if (weapon.type === 'melee') {
-        currentViewModel.rotation.x = -0.35 - viewRecoil * 1.15;
-        currentViewModel.position.z = -viewRecoil * 0.16;
+        currentViewModel.rotation.x = -0.32 - viewRecoil * 1.2;
+        currentViewModel.rotation.y = 0.16 + viewRecoil * 0.75;
+        currentViewModel.position.z = -viewRecoil * 0.18;
       } else {
-        currentViewModel.rotation.x = viewRecoil * 0.25;
-        currentViewModel.position.z = viewRecoil * 0.22;
+        currentViewModel.rotation.x = viewRecoil * 0.24;
+        currentViewModel.rotation.y = 0;
+        currentViewModel.position.z = viewRecoil * 0.2;
+      }
+      if (currentViewModel.userData.slide) {
+        const baseZ = weapon.id === 'smg' ? -0.06 : weapon.id === 'taco' ? -0.34 : -0.14;
+        currentViewModel.userData.slide.position.z = baseZ + viewRecoil * 0.09;
+      }
+      if (currentViewModel.userData.spinner) {
+        const spinSpeed = (mouse.down || touchInput.firing) ? 26 : 1.5;
+        currentViewModel.userData.spinner.rotation.z += dt * spinSpeed;
       }
       if (weapon.id === 'nokia') {
         currentViewModel.rotation.z = Math.sin(state.time * 3) * 0.2 + viewRecoil * 2;
@@ -1273,7 +1430,7 @@ function updateCameraAndViewmodel(dt) {
     playerAvatar.shieldRing.visible = p.unoShield;
     playerAvatar.shieldRing.rotation.z += dt * 3;
 
-    const moving = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD');
+    const moving = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') || Math.hypot(touchInput.moveX, touchInput.moveY) > 0.1;
     const swing = moving ? Math.sin(state.time * 12) * 0.5 : 0;
     playerAvatar.leftLeg.rotation.x = swing;
     playerAvatar.rightLeg.rotation.x = -swing;
@@ -1608,9 +1765,9 @@ function updatePickups(dt) {
 
     if (dist < p.radius + 1.0 && Math.abs(p.y - item.y) < 2.4) {
       if (item.kind === 'coin') {
-        state.coins += item.value;
+        addCoins(item.value);
         sound.coin();
-        addFloatingText(p.x, p.y + 2.3, p.z, `+${item.value} COIN`, '#ffd447', 34);
+        addFloatingText(p.x, p.y + 2.3, p.z, `+${item.value} COIN`, '#f5a623', 34);
       } else if (item.kind === 'medkit') {
         p.hp = Math.min(p.maxHp, p.hp + 30);
         sound.powerup();
@@ -1739,34 +1896,32 @@ function syncHud() {
 
   const ultPct = Math.floor(state.chaosCharge);
   el.chaosBar.style.width = `${ultPct}%`;
-  el.chaosText.textContent = ultPct >= 100 ? 'READY! [E / RMB]' : `${ultPct}%`;
+  el.chaosText.textContent = ultPct >= 100 ? 'READY' : `${ultPct}%`;
   el.chaosPill.classList.toggle('chaos-ready', ultPct >= 100);
   el.touchUlt.classList.toggle('ready', ultPct >= 100);
+  if (el.touchUltPct) el.touchUltPct.textContent = ultPct >= 100 ? 'ULT!' : `${ultPct}%`;
 
-  el.dashBadge.textContent = p.dashCooldown <= 0 ? '⚡ DASH [SHIFT]: READY' : `⚡ DASH: ${p.dashCooldown.toFixed(1)}s`;
+  const dashReady = p.dashCooldown <= 0;
+  if (el.dashState) el.dashState.textContent = dashReady ? 'READY' : `${p.dashCooldown.toFixed(1)}s`;
+  el.dashBadge.classList.toggle('cooling', !dashReady);
+  el.touchDash.classList.toggle('cooling', !dashReady);
+  if (el.touchDashCd) el.touchDashCd.textContent = dashReady ? 'DASH' : `${p.dashCooldown.toFixed(1)}s`;
+
   el.shieldBadge.classList.toggle('hidden', !p.unoShield);
   el.dewBadge.classList.toggle('hidden', p.dewTimer <= 0);
-  if (p.dewTimer > 0) el.dewBadge.textContent = `🥤 GAMER FUEL ${p.dewTimer.toFixed(1)}s`;
+  if (p.dewTimer > 0) el.dewBadge.textContent = `🥤 ${p.dewTimer.toFixed(1)}s`;
 
   const remaining = Math.max(0, state.waveKillsTarget - state.waveSpawned) + state.zombies.length;
-  el.waveLabel.textContent = state.endlessMode ? `🔥 ENDLESS LV.${state.wave}` : `🏆 LEVEL ${state.wave} / ${MAX_CAMPAIGN_LEVEL}`;
+  el.waveLabel.textContent = state.endlessMode ? `ENDLESS ${state.wave}` : `LV ${state.wave}/${MAX_CAMPAIGN_LEVEL}`;
   el.zombiesLeft.textContent = `${remaining} LEFT`;
   el.killsText.textContent = String(state.kills);
   el.scoreLabel.textContent = state.score.toLocaleString();
-  el.coinsText.textContent = String(state.coins);
 
   const cInt = Math.floor(state.combo);
-  el.comboBadge.textContent = cInt >= 8 ? `x${cInt} MLG!` : `x${cInt}`;
+  el.comboBadge.textContent = cInt >= 8 ? `x${cInt}!` : `x${cInt}`;
   el.comboCard.classList.toggle('hot', cInt >= 3);
 
-  if (state.activeChaos) {
-    el.chaosEventBanner.classList.remove('hidden');
-    el.chaosEventText.textContent = `${state.activeChaos.title} (${Math.ceil(state.activeChaos.timer)}s)`;
-    el.chaosFrame.classList.remove('hidden');
-  } else {
-    el.chaosEventBanner.classList.add('hidden');
-    el.chaosFrame.classList.add('hidden');
-  }
+  el.chaosFrame.classList.toggle('hidden', !state.activeChaos);
 
   const boss = state.zombies.find((z) => z.isBoss);
   if (boss) {
@@ -1786,31 +1941,184 @@ function selectWeapon(idx) {
   renderWeaponBar();
 }
 
+function cycleUnlockedWeapon(dir = 1) {
+  for (let step = 1; step <= WEAPONS.length; step++) {
+    const next = (state.activeWeaponIndex + dir * step + WEAPONS.length) % WEAPONS.length;
+    if (state.unlockedWeapons.has(WEAPONS[next].id)) {
+      selectWeapon(next);
+      break;
+    }
+  }
+}
+
 function renderWeaponBar() {
+  // Desktop Valorant stacked loadout (shows owned weapons cleanly)
   el.weaponBar.innerHTML = '';
   WEAPONS.forEach((w, idx) => {
     const unlocked = state.unlockedWeapons.has(w.id);
+    if (!unlocked) return;
     const lvl = state.weaponLevels[w.id] || 1;
-    const reqLvl = WEAPON_UNLOCK_LEVEL[w.id] || 1;
     const btn = document.createElement('button');
-    btn.className = `weapon-slot${unlocked ? '' : ' locked'}${idx === state.activeWeaponIndex ? ' active' : ''}`;
+    btn.className = `weapon-slot${idx === state.activeWeaponIndex ? ' active' : ''}`;
     btn.innerHTML = `
-      <div class="weapon-slot-top">
-        <span>[${w.key}] ${w.icon}</span>
-        <span>${unlocked ? `Lv.${lvl}` : `LVL ${reqLvl}`}</span>
-      </div>
-      <div class="weapon-slot-name">${w.name}</div>
+      <span class="weapon-slot-key">${w.key}</span>
+      <span class="weapon-slot-icon">${w.icon}</span>
+      <span class="weapon-slot-name">${w.name}</span>
+      <span class="weapon-slot-lvl">LV.${lvl}</span>
     `;
-    btn.addEventListener('click', () => {
-      if (unlocked) selectWeapon(idx);
-    });
+    btn.addEventListener('click', () => selectWeapon(idx));
     el.weaponBar.appendChild(btn);
   });
+
+  // Mobile Free Fire top-right weapon card
+  const active = getActiveWeapon();
+  const activeLvl = state.weaponLevels[active.id] || 1;
+  el.mobWpnIcon.textContent = active.icon;
+  el.mobWpnName.textContent = active.name;
+  el.mobWpnLvl.textContent = `LV.${activeLvl}`;
+
+  el.mobWpnDots.innerHTML = '';
+  WEAPONS.forEach((w, idx) => {
+    if (!state.unlockedWeapons.has(w.id)) return;
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `mwc-dot${idx === state.activeWeaponIndex ? ' active' : ''}`;
+    dot.textContent = w.key;
+    dot.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selectWeapon(idx);
+    });
+    el.mobWpnDots.appendChild(dot);
+  });
+}
+
+let storeReturnScreen = 'start';
+
+function getUpgradeCost(weaponId) {
+  const lvl = armory.upgrades[weaponId] || 1;
+  return Math.round(80 * Math.pow(1.45, lvl - 1));
+}
+
+function renderArmoryStore() {
+  syncLobbyLoadout();
+  el.storeGrid.innerHTML = '';
+
+  WEAPONS.forEach((w) => {
+    const owned = armory.owned.includes(w.id);
+    const equipped = armory.equippedId === w.id;
+    const lvl = armory.upgrades[w.id] || 1;
+    const upgCost = getUpgradeCost(w.id);
+    const maxed = lvl >= 5;
+
+    const card = document.createElement('div');
+    card.className = `store-card${owned ? ' owned' : ''}${equipped ? ' equipped' : ''}`;
+    card.innerHTML = `
+      <div class="sc-top">
+        <div class="sc-title-wrap">
+          <span class="sc-icon">${w.icon}</span>
+          <div>
+            <div class="sc-role">${w.role}</div>
+            <div class="sc-name">${w.name}</div>
+          </div>
+        </div>
+        <span class="sc-lvl">${owned ? `LV.${lvl}/5` : `${w.cost} C`}</span>
+      </div>
+      <div class="sc-desc">${w.desc}</div>
+      <div class="sc-stats">
+        <div class="sc-stat-row"><span>DMG</span><div class="sc-bar-track"><div class="sc-bar-fill" style="width:${Math.min(100, w.stats.dmg + (lvl - 1) * 8)}%"></div></div></div>
+        <div class="sc-stat-row"><span>RATE</span><div class="sc-bar-track"><div class="sc-bar-fill" style="width:${Math.min(100, w.stats.rate + (lvl - 1) * 4)}%"></div></div></div>
+        <div class="sc-stat-row"><span>IMPACT</span><div class="sc-bar-track"><div class="sc-bar-fill" style="width:${w.stats.impact}%"></div></div></div>
+      </div>
+      <div class="sc-actions"></div>
+    `;
+
+    const actions = card.querySelector('.sc-actions');
+    if (!owned) {
+      const buyBtn = document.createElement('button');
+      buyBtn.type = 'button';
+      buyBtn.className = 'sc-btn sc-btn-buy';
+      buyBtn.textContent = `BUY • ${w.cost} COINS`;
+      buyBtn.disabled = armory.coins < w.cost;
+      buyBtn.addEventListener('click', () => {
+        if (armory.coins < w.cost) return;
+        sound.ensureContext();
+        sound.shopBuy();
+        armory.coins -= w.cost;
+        armory.owned.push(w.id);
+        armory.upgrades[w.id] = 1;
+        armory.equippedId = w.id;
+        saveArmory();
+        renderArmoryStore();
+      });
+      actions.appendChild(buyBtn);
+    } else {
+      const eqBtn = document.createElement('button');
+      eqBtn.type = 'button';
+      eqBtn.className = `sc-btn sc-btn-equip${equipped ? ' active' : ''}`;
+      eqBtn.textContent = equipped ? 'EQUIPPED' : 'EQUIP';
+      eqBtn.addEventListener('click', () => {
+        sound.ensureContext();
+        sound.coin();
+        armory.equippedId = w.id;
+        saveArmory();
+        renderArmoryStore();
+      });
+
+      const upgBtn = document.createElement('button');
+      upgBtn.type = 'button';
+      upgBtn.className = 'sc-btn sc-btn-upg';
+      upgBtn.textContent = maxed ? 'MAXED' : `UPG ${upgCost}`;
+      upgBtn.disabled = maxed || armory.coins < upgCost;
+      upgBtn.addEventListener('click', () => {
+        if (maxed || armory.coins < upgCost) return;
+        sound.ensureContext();
+        sound.shopBuy();
+        armory.coins -= upgCost;
+        armory.upgrades[w.id] = lvl + 1;
+        saveArmory();
+        renderArmoryStore();
+      });
+
+      actions.append(eqBtn, upgBtn);
+    }
+
+    el.storeGrid.appendChild(card);
+  });
+}
+
+function openArmoryStore(fromScreen = 'start') {
+  storeReturnScreen = fromScreen;
+  state.phase = 'store';
+  el.screenStart.classList.add('hidden');
+  el.screenGameover.classList.add('hidden');
+  el.screenWin.classList.add('hidden');
+  el.hudTop.classList.add('hidden');
+  el.hudBottom.classList.add('hidden');
+  el.crosshair.classList.add('hidden');
+  el.hitmarker.classList.add('hidden');
+  el.screenStore.classList.remove('hidden');
+  renderArmoryStore();
+}
+
+function closeArmoryStore() {
+  el.screenStore.classList.add('hidden');
+  syncLobbyLoadout();
+  if (storeReturnScreen === 'gameover') {
+    state.phase = 'gameover';
+    el.screenGameover.classList.remove('hidden');
+  } else if (storeReturnScreen === 'win') {
+    state.phase = 'win';
+    el.screenWin.classList.remove('hidden');
+  } else {
+    state.phase = 'start';
+    el.screenStart.classList.remove('hidden');
+  }
 }
 
 function toggleCameraMode() {
   state.camMode = state.camMode === 'fps' ? 'tps' : 'fps';
-  el.btnCam.textContent = state.camMode === 'fps' ? '📷 FPS [V]' : '📷 3RD [V]';
+  el.btnCam.classList.toggle('cam-tps', state.camMode === 'tps');
+  el.btnCam.setAttribute('aria-pressed', String(state.camMode === 'tps'));
 }
 
 function togglePause() {
@@ -1850,11 +2158,12 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyV' && state.phase === 'playing') {
     toggleCameraMode();
   } else if (e.code === 'KeyP' || e.code === 'Escape') {
-    togglePause();
+    if (state.phase === 'store') closeArmoryStore();
+    else togglePause();
   } else if (e.code === 'KeyM') {
     const on = sound.toggleMusic();
-    el.btnMusic.textContent = `🎵 BEAT: ${on ? 'ON' : 'OFF'}`;
-  } else if (e.key >= '1' && e.key <= '6' && state.phase === 'playing') {
+    el.btnMusic.textContent = `BEAT: ${on ? 'ON' : 'OFF'}`;
+  } else if (e.key >= '1' && e.key <= '8' && state.phase === 'playing') {
     selectWeapon(Number(e.key) - 1);
   }
 });
@@ -1879,14 +2188,14 @@ window.addEventListener('mousemove', (e) => {
 
 canvas.addEventListener('mousedown', (e) => {
   sound.ensureContext();
-  if (state.phase === 'playing' && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+  if (state.phase === 'playing' && !touchInput.enabled && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
     try {
       Promise.resolve(canvas.requestPointerLock()).catch(() => {});
     } catch {
       // Ignore pointer lock rejection in restricted contexts
     }
   }
-  if (e.button === 0) mouse.down = true;
+  if (e.button === 0 && !touchInput.enabled) mouse.down = true;
   if (e.button === 2 && state.phase === 'playing') triggerUltimate();
 });
 
@@ -1898,14 +2207,7 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('wheel', (e) => {
   if (state.phase !== 'playing') return;
-  const dir = e.deltaY > 0 ? 1 : -1;
-  for (let step = 1; step <= WEAPONS.length; step++) {
-    const next = (state.activeWeaponIndex + dir * step + WEAPONS.length) % WEAPONS.length;
-    if (state.unlockedWeapons.has(WEAPONS[next].id)) {
-      selectWeapon(next);
-      break;
-    }
-  }
+  cycleUnlockedWeapon(e.deltaY > 0 ? 1 : -1);
 });
 
 // UI Buttons
@@ -1918,16 +2220,29 @@ document.querySelectorAll('.mode-card').forEach((card) => {
 });
 
 document.getElementById('btn-start').addEventListener('click', startNewRun);
+document.getElementById('btn-open-store').addEventListener('click', () => openArmoryStore('start'));
+document.getElementById('btn-go-store').addEventListener('click', () => openArmoryStore('gameover'));
+document.getElementById('btn-win-store').addEventListener('click', () => openArmoryStore('win'));
+document.getElementById('btn-store-back').addEventListener('click', closeArmoryStore);
+document.getElementById('btn-store-deploy').addEventListener('click', startNewRun);
 document.getElementById('btn-retry').addEventListener('click', startNewRun);
 document.getElementById('btn-win-retry').addEventListener('click', startNewRun);
 document.getElementById('btn-restart-pause').addEventListener('click', startNewRun);
 document.getElementById('btn-resume').addEventListener('click', togglePause);
 document.getElementById('btn-pause').addEventListener('click', togglePause);
 el.btnCam.addEventListener('click', toggleCameraMode);
-el.btnTouch.addEventListener('click', () => {
-  touchInput.enabled = !touchInput.enabled;
-  updatePointerHint();
-  syncTouchVisibility();
+
+el.mobWpnPrev.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleUnlockedWeapon(-1);
+});
+el.mobWpnNext.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleUnlockedWeapon(1);
+});
+el.mobWpnCycle.addEventListener('click', (e) => {
+  e.stopPropagation();
+  cycleUnlockedWeapon(1);
 });
 
 document.getElementById('btn-full').addEventListener('click', () => {
@@ -1943,8 +2258,7 @@ document.getElementById('btn-endless').addEventListener('click', () => {
   state.phase = 'playing';
   el.screenWin.classList.add('hidden');
   el.crosshair.classList.remove('hidden');
-  updatePointerHint();
-  syncTouchVisibility();
+  applyLayoutMode();
   beginWave(state.wave + 1);
   syncHud();
 });
@@ -1955,13 +2269,20 @@ document.getElementById('btn-win-menu').addEventListener('click', () => {
   el.hudTop.classList.add('hidden');
   el.hudBottom.classList.add('hidden');
   el.crosshair.classList.add('hidden');
+  el.hitmarker.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  el.waveToast.classList.add('hidden');
+  el.memeToast.classList.add('hidden');
+  el.chaosFrame.classList.add('hidden');
   syncTouchVisibility();
+  syncLobbyLoadout();
   el.screenStart.classList.remove('hidden');
 });
 
-// Mobile Virtual Joystick & Touch Look / Fire-Drag-to-Aim / Actions
+// Free Fire Dynamic Floating Joystick + Look / Fire-Drag-to-Aim / Actions
 let joyTouchId = null;
+let joyOriginX = 0;
+let joyOriginY = 0;
 let lookTouchId = null;
 let lookLastX = 0;
 let lookLastY = 0;
@@ -1969,13 +2290,21 @@ let fireTouchId = null;
 let fireLastX = 0;
 let fireLastY = 0;
 
+function resetJoystick() {
+  joyTouchId = null;
+  touchInput.moveX = 0;
+  touchInput.moveY = 0;
+  el.joyBase.classList.remove('active');
+  el.joyBase.style.left = '';
+  el.joyBase.style.top = '';
+  el.joyBase.style.bottom = '';
+  el.joyKnob.style.transform = 'translate(0px, 0px)';
+}
+
 function updateJoystick(clientX, clientY) {
-  const rect = el.joyBase.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const maxR = rect.width * 0.42;
-  let dx = clientX - cx;
-  let dy = clientY - cy;
+  const maxR = (el.joyBase.offsetWidth || 108) * 0.44;
+  let dx = clientX - joyOriginX;
+  let dy = clientY - joyOriginY;
   const dist = Math.hypot(dx, dy);
   if (dist > maxR) {
     dx = (dx / dist) * maxR;
@@ -1985,7 +2314,7 @@ function updateJoystick(clientX, clientY) {
   const nx = dx / maxR;
   const ny = -dy / maxR;
   const mag = Math.hypot(nx, ny);
-  if (mag < 0.12) {
+  if (mag < 0.1) {
     touchInput.moveX = 0;
     touchInput.moveY = 0;
   } else {
@@ -1994,11 +2323,29 @@ function updateJoystick(clientX, clientY) {
   }
 }
 
-el.joyBase.addEventListener('touchstart', (e) => {
+el.joyZone.addEventListener('touchstart', (e) => {
   e.preventDefault();
   sound.ensureContext();
+  if (joyTouchId !== null) return;
   const t = e.changedTouches[0];
   joyTouchId = t.identifier;
+
+  const zoneRect = el.joyZone.getBoundingClientRect();
+  const baseW = el.joyBase.offsetWidth || 108;
+  const half = baseW / 2;
+  const pad = 12;
+
+  const clampedX = Math.max(zoneRect.left + half + pad, Math.min(zoneRect.right - half - pad, t.clientX));
+  const clampedY = Math.max(zoneRect.top + half + pad, Math.min(zoneRect.bottom - half - pad, t.clientY));
+
+  joyOriginX = clampedX;
+  joyOriginY = clampedY;
+
+  el.joyBase.classList.add('active');
+  el.joyBase.style.left = `${clampedX - zoneRect.left - half}px`;
+  el.joyBase.style.top = `${clampedY - zoneRect.top - half}px`;
+  el.joyBase.style.bottom = 'auto';
+
   updateJoystick(t.clientX, t.clientY);
 }, { passive: false });
 
@@ -2009,16 +2356,16 @@ window.addEventListener('touchmove', (e) => {
     } else if (t.identifier === lookTouchId && state.phase === 'playing' && state.player) {
       const dx = t.clientX - lookLastX;
       const dy = t.clientY - lookLastY;
-      state.player.yaw -= dx * 0.0062;
-      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.005));
+      state.player.yaw -= dx * 0.0056;
+      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0046));
       lookLastX = t.clientX;
       lookLastY = t.clientY;
     } else if (t.identifier === fireTouchId && state.phase === 'playing' && state.player) {
-      // Drag on FIRE button aims smoothly while shooting!
+      // Free Fire style: drag on FIRE button aims smoothly while shooting!
       const dx = t.clientX - fireLastX;
       const dy = t.clientY - fireLastY;
-      state.player.yaw -= dx * 0.0058;
-      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0046));
+      state.player.yaw -= dx * 0.0054;
+      state.player.pitch = Math.max(-1.15, Math.min(1.15, state.player.pitch - dy * 0.0044));
       fireLastX = t.clientX;
       fireLastY = t.clientY;
     }
@@ -2028,10 +2375,7 @@ window.addEventListener('touchmove', (e) => {
 window.addEventListener('touchend', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) {
-      joyTouchId = null;
-      touchInput.moveX = 0;
-      touchInput.moveY = 0;
-      el.joyKnob.style.transform = 'translate(0px, 0px)';
+      resetJoystick();
     } else if (t.identifier === lookTouchId) {
       lookTouchId = null;
     } else if (t.identifier === fireTouchId) {
@@ -2044,10 +2388,7 @@ window.addEventListener('touchend', (e) => {
 window.addEventListener('touchcancel', (e) => {
   for (const t of e.changedTouches) {
     if (t.identifier === joyTouchId) {
-      joyTouchId = null;
-      touchInput.moveX = 0;
-      touchInput.moveY = 0;
-      el.joyKnob.style.transform = 'translate(0px, 0px)';
+      resetJoystick();
     } else if (t.identifier === lookTouchId) {
       lookTouchId = null;
     } else if (t.identifier === fireTouchId) {
@@ -2105,19 +2446,24 @@ document.getElementById('btn-main-menu').addEventListener('click', () => {
   el.hudTop.classList.add('hidden');
   el.hudBottom.classList.add('hidden');
   el.crosshair.classList.add('hidden');
+  el.hitmarker.classList.add('hidden');
   el.pointerHint.classList.add('hidden');
+  el.waveToast.classList.add('hidden');
+  el.memeToast.classList.add('hidden');
+  el.chaosFrame.classList.add('hidden');
   syncTouchVisibility();
+  syncLobbyLoadout();
   el.screenStart.classList.remove('hidden');
 });
 
 el.btnMusic.addEventListener('click', () => {
   const on = sound.toggleMusic();
-  el.btnMusic.textContent = `🎵 BEAT: ${on ? 'ON' : 'OFF'}`;
+  el.btnMusic.textContent = `BEAT: ${on ? 'ON' : 'OFF'}`;
 });
 
 el.btnSfx.addEventListener('click', () => {
   const on = sound.toggleSfx();
-  el.btnSfx.textContent = on ? '🔊 SFX' : '🔇 SFX';
+  el.btnSfx.textContent = `SFX: ${on ? 'ON' : 'OFF'}`;
 });
 
 // Main Animation Loop (CSM + Dynamic Reflections + God Rays + Fire Flicker)
@@ -2129,7 +2475,7 @@ function loop(now) {
   lastTime = now;
   frameCount += 1;
 
-  if (state.phase === 'start') {
+  if (state.phase === 'start' || state.phase === 'store') {
     state.time += dt;
     const t = state.time * 0.22;
     camera.position.set(Math.sin(t) * 28, 14, Math.cos(t) * 28);

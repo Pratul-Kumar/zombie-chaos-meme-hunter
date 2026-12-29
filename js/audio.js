@@ -113,9 +113,21 @@ class SoundEngine {
 
   pew() {
     if (!this.sfxEnabled) return;
-    this._osc(920, 0.075, 'sawtooth', 0.085, 220);
-    this._osc(1400, 0.04, 'triangle', 0.06, 480);
-    this._noise(0.045, 0.06, 'bandpass', 2400, 1.8);
+    this._osc(640, 0.08, 'sawtooth', 0.09, 160);
+    this._osc(1250, 0.045, 'triangle', 0.06, 380);
+    this._noise(0.055, 0.08, 'bandpass', 2200, 1.5);
+  }
+
+  smg() {
+    if (!this.sfxEnabled) return;
+    this._osc(860, 0.045, 'square', 0.055, 290);
+    this._noise(0.032, 0.075, 'highpass', 2100, 1.2);
+  }
+
+  minigun() {
+    if (!this.sfxEnabled) return;
+    this._osc(260, 0.042, 'sawtooth', 0.08, 90);
+    this._noise(0.038, 0.095, 'bandpass', 1500, 1.0);
   }
 
   bonk() {

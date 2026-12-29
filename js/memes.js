@@ -11,62 +11,64 @@ export const MEME_SLOTS = {
   zombieHit: {
     label: 'ZOMBIE HIT',
     text: 'EMOTIONAL DAMAGE!',
-    color: '#ffd447',
+    color: '#f5a623',
     cooldown: 9.0,
     maxDurationMs: 4500,
     randomStart: true,
+    silentToast: true,
     src: null
   },
   playerHit: {
     label: 'PLAYER BONKED',
     text: 'BRUH MOMENT!',
-    color: '#ff9933',
-    cooldown: 6.5,
+    color: '#ff4655',
+    cooldown: 8.5,
     maxDurationMs: 4000,
     randomStart: true,
+    silentToast: true,
     src: null
   },
   lowHealth: {
-    label: 'LOW HEALTH',
-    text: 'CALL AN AMBULANCE... BUT NOT FOR ME!',
-    color: '#ff4d5a',
+    label: 'LOW HP',
+    text: 'CRITICAL HEALTH — STAY SHARP!',
+    color: '#ff4655',
     cooldown: 11.0,
     maxDurationMs: 4500,
     randomStart: true,
     src: null
   },
   killStreak: {
-    label: '4+ KILL STREAK!',
-    text: 'UNSTOPPABLE MEME STREAK!!',
-    color: '#3bf0ff',
+    label: '4+ STREAK',
+    text: 'UNSTOPPABLE MEME STREAK!',
+    color: '#f5a623',
     cooldown: 6.0,
     src: memeUrl('WHEN kill 4+ zombine streak.mp3')
   },
   bigZombieKill: {
-    label: 'BIG ZOMBIE DOWN!',
-    text: 'CHUNGUS / BOSS DELETED!!',
-    color: '#ffd447',
+    label: 'HEAVY DOWN',
+    text: 'BOSS / CHUNGUS ELIMINATED!',
+    color: '#f5a623',
     cooldown: 3.0,
     src: memeUrl('when kill big zombine.mp3')
   },
   tooManyZombies: {
-    label: 'HORDE / BIG ZOMBIE ALERT!',
-    text: 'WHY ARE YOU RUNNING?! TOO MANY ZOMBIES!',
-    color: '#ff4fd8',
+    label: 'HORDE ALERT',
+    text: 'HEAVY SWARM INCOMING!',
+    color: '#ff4655',
     cooldown: 12.0,
     src: memeUrl('when two many zombie or big zomie.mp3')
   },
   win: {
-    label: 'VICTORY MEME',
-    text: 'GG EZ! CERTIFIED GIGACHAD HUNTER!',
-    color: '#4dff88',
+    label: 'VICTORY',
+    text: 'ALL WAVES CLEARED!',
+    color: '#1ad991',
     cooldown: 2.0,
     src: memeUrl('when win.mp3')
   },
   lose: {
-    label: 'DEFEAT MEME',
-    text: 'SKILL ISSUE / DIRECTED BY ROBERT B. WEIDE',
-    color: '#ff4d5a',
+    label: 'ELIMINATED',
+    text: 'OVERRUN BY THE HORDE',
+    color: '#ff4655',
     cooldown: 2.0,
     src: memeUrl('when died.mp3')
   }
@@ -118,17 +120,17 @@ class MemeManager {
     }
     this.lastTriggered[slotKey] = nowSeconds;
 
-    if (this.bannerEl && this.bannerTitleEl && this.bannerTextEl) {
+    if (!slot.silentToast && this.bannerEl && this.bannerTitleEl && this.bannerTextEl) {
       this.bannerTitleEl.textContent = slot.label;
       this.bannerTextEl.textContent = slot.text;
-      this.bannerEl.style.borderColor = slot.color;
+      this.bannerEl.style.borderLeftColor = slot.color;
       this.bannerTitleEl.style.color = slot.color;
       this.bannerEl.classList.remove('hidden');
 
       clearTimeout(this.bannerTimer);
       this.bannerTimer = setTimeout(() => {
         this.bannerEl.classList.add('hidden');
-      }, 2600);
+      }, 1800);
     }
 
     if (sound.sfxEnabled) {

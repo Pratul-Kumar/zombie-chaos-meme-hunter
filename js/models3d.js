@@ -796,10 +796,10 @@ export function createArena3D(scene, anisotropy = 8, setupMat = () => {}) {
 
   // Storefront Billboards
   const signs = [
-    { x: 0, y: 8.5, z: -arenaHalf + 0.2, ry: 0, title: 'OHIO SUPERMART', sub: 'BONK ZOMBIES IN AISLE 5', color: '#ffd447' },
-    { x: 0, y: 8.5, z: arenaHalf - 0.2, ry: Math.PI, title: 'FLORIDA PAWN & GATORS', sub: 'PRESS [E] FOR BRAINROT NUKE', color: '#ff9933' },
-    { x: -arenaHalf + 0.2, y: 8.5, z: 0, ry: Math.PI / 2, title: 'KAREN HAIR SALON', sub: 'ASK FOR THE MANAGER AT YOUR OWN RISK', color: '#ff4fd8' },
-    { x: arenaHalf - 0.2, y: 8.5, z: 0, ry: -Math.PI / 2, title: 'STONKS BANK & TACO', sub: 'BOSS FIGHTS EVERY 3 LEVELS', color: '#4dff88' }
+    { x: 0, y: 8.5, z: -arenaHalf + 0.2, ry: 0, title: 'OHIO SUPERMART', sub: 'BONK ZOMBIES IN AISLE 5', color: '#f5a623' },
+    { x: 0, y: 8.5, z: arenaHalf - 0.2, ry: Math.PI, title: 'FLORIDA PAWN & GATORS', sub: 'PRESS [E] FOR BRAINROT NUKE', color: '#ff4655' },
+    { x: -arenaHalf + 0.2, y: 8.5, z: 0, ry: Math.PI / 2, title: 'KAREN HAIR SALON', sub: 'ASK FOR THE MANAGER AT YOUR OWN RISK', color: '#f4f0e8' },
+    { x: arenaHalf - 0.2, y: 8.5, z: 0, ry: -Math.PI / 2, title: 'STONKS BANK & TACO', sub: 'BOSS FIGHTS EVERY 3 LEVELS', color: '#1ad991' }
   ];
   for (const s of signs) {
     const board = makeBillboard(s.title, s.sub, s.color, anisotropy);
@@ -853,147 +853,272 @@ export function createPlayerMesh(setupMat = () => {}) {
   rightLeg.position.set(0.22, 0.3, 0);
   group.add(leftLeg, rightLeg);
 
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), jacketMat);
+  armR.position.set(0.57, 1.28, -0.18);
+  armR.rotation.x = Math.PI / 2.2;
+  group.add(armR);
+
+  const weaponMount = new THREE.Group();
+  weaponMount.position.set(0.58, 1.24, -0.58);
+  weaponMount.scale.setScalar(0.85);
+  group.add(weaponMount);
+
   const shieldRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.05, 0.06, 10, 32),
-    new THREE.MeshBasicMaterial({ color: 0xffd447 })
+    new THREE.MeshBasicMaterial({ color: 0xf5a623 })
   );
   shieldRing.rotation.x = Math.PI / 2;
   shieldRing.position.y = 1.1;
   shieldRing.visible = false;
   group.add(shieldRing);
 
-  return { group, leftLeg, rightLeg, shieldRing };
+  return { group, leftLeg, rightLeg, shieldRing, weaponMount };
+}
+
+function attachMuzzleFlash(group, zPos, colorHex) {
+  const flashGroup = new THREE.Group();
+  flashGroup.position.set(0, 0.02, zPos);
+
+  const matCore = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.95
+  });
+  const matHalo = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.75,
+    side: THREE.DoubleSide
+  });
+
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 8), matHalo);
+  cone.rotation.x = -Math.PI / 2;
+  cone.position.z = -0.12;
+
+  const starA = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.07), matCore);
+  const starB = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.26), matCore);
+  flashGroup.add(cone, starA, starB);
+  flashGroup.visible = false;
+  group.add(flashGroup);
+  group.userData.muzzleFlash = flashGroup;
 }
 
 /**
- * Detailed multi-part 3D First-Person Gun / Weapon Viewmodels
+ * Upgraded Detailed Multi-Part 3D Weapon Viewmodels (8 Weapons + Muzzle Flash + Animated Parts)
  */
 export function createViewModel(weaponId) {
   const g = new THREE.Group();
 
-  const gunMetal = new THREE.MeshStandardMaterial({ color: 0x242934, metalness: 0.78, roughness: 0.25 });
-  const darkPolymer = new THREE.MeshStandardMaterial({ color: 0x151820, roughness: 0.68 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xd0d8e6, metalness: 0.9, roughness: 0.18 });
+  const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262c38, metalness: 0.82, roughness: 0.24 });
+  const darkPolymer = new THREE.MeshStandardMaterial({ color: 0x13161d, roughness: 0.65 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xd8e0ec, metalness: 0.92, roughness: 0.16 });
+  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0xff4655, emissive: 0x550810, roughness: 0.35, metalness: 0.4 });
 
   if (weaponId === 'bonk') {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, 0.28, 16), darkPolymer);
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), chrome);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.28, 16), darkPolymer);
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 10), chrome);
     pommel.position.y = -0.15;
-    const handle = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.042, 0.035, 0.28, 16),
-      new THREE.MeshStandardMaterial({ color: 0x6e4119, roughness: 0.6 })
-    );
-    handle.position.y = 0.26;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.26, 16), gunMetal);
+    collar.position.y = 0.24;
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.092, 0.042, 0.72, 18),
-      new THREE.MeshStandardMaterial({ color: 0xd69f54, roughness: 0.42 })
+      new THREE.CylinderGeometry(0.095, 0.044, 0.74, 18),
+      new THREE.MeshStandardMaterial({ color: 0xc88d44, roughness: 0.38, metalness: 0.18 })
     );
-    barrel.position.y = 0.72;
-    const brassBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.088, 0.084, 0.05, 18),
-      new THREE.MeshStandardMaterial({ color: 0xffcf48, metalness: 0.85, roughness: 0.2 })
+    barrel.position.y = 0.7;
+    const bandA = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.092, 0.088, 0.05, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf5a623, metalness: 0.88, roughness: 0.2 })
     );
-    brassBand.position.y = 0.94;
-    g.add(grip, pommel, handle, barrel, brassBand);
-    g.rotation.set(-0.35, 0.15, 0.2);
+    bandA.position.y = 0.92;
+    const strikeTip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.098, 0.096, 0.06, 18),
+      crimsonMat
+    );
+    strikeTip.position.y = 1.04;
+    g.add(grip, pommel, collar, barrel, bandA, strikeTip);
+    g.rotation.set(-0.32, 0.16, 0.22);
+  } else if (weaponId === 'smg') {
+    // Viper-X Twin SMG: Compact tactical PDW with extended angled mag + dual crimson side rails
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.44), gunMetal);
+    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.24), darkPolymer);
+    shroud.position.set(0, 0.01, -0.28);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.16, 12), chrome);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.01, -0.46);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.24, 0.065), crimsonMat);
+    mag.position.set(0, -0.15, -0.05);
+    mag.rotation.x = -0.22;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.075), darkPolymer);
+    grip.position.set(0, -0.12, 0.13);
+    grip.rotation.x = 0.26;
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 0.34), new THREE.MeshBasicMaterial({ color: 0xff4655 }));
+    railL.position.set(-0.06, 0.025, -0.12);
+    const railR = railL.clone();
+    railR.position.x = 0.06;
+    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 0.08), gunMetal);
+    sight.position.set(0, 0.088, 0.04);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.01, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff4655 }));
+    dot.position.set(0, 0.092, 0.04);
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.035, 0.22), chrome);
+    slide.position.set(0, 0.068, -0.06);
+    g.userData.slide = slide;
+    g.add(body, shroud, barrel, mag, grip, railL, railR, sight, dot, slide);
+    attachMuzzleFlash(g, -0.56, 0xff4655);
   } else if (weaponId === 'taco') {
-    const tube = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.115, 0.125, 0.88, 20),
-      new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.35, metalness: 0.35 })
+    // Crunch-12 Pump Shotgun: Dual underbarrel tube, heatshield, tactical stock & shell side-saddle
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.48), gunMetal);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.56, 14), chrome);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.04, -0.44);
+    const underTube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.48, 12), darkPolymer);
+    underTube.rotation.x = Math.PI / 2;
+    underTube.position.set(0, -0.025, -0.4);
+    const pump = new THREE.Mesh(
+      new THREE.BoxGeometry(0.115, 0.09, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xd97724, roughness: 0.45 })
     );
-    tube.rotation.x = Math.PI / 2;
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.115, 0.14, 20), chrome);
-    bell.rotation.x = Math.PI / 2;
-    bell.position.z = -0.45;
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.09), darkPolymer);
-    grip.position.set(0, -0.15, 0.15);
-    grip.rotation.x = 0.2;
-    const band = new THREE.Mesh(
-      new THREE.TorusGeometry(0.124, 0.022, 10, 22),
-      new THREE.MeshBasicMaterial({ color: 0xffd447 })
+    pump.position.set(0, -0.03, -0.34);
+    g.userData.slide = pump;
+    const muzzleRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.042, 0.012, 8, 16),
+      new THREE.MeshBasicMaterial({ color: 0xf5a623 })
     );
-    band.position.z = -0.25;
-    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.12), gunMetal);
-    sight.position.set(0, 0.14, 0.1);
-    g.add(tube, bell, grip, band, sight);
+    muzzleRing.position.set(0, 0.04, -0.71);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.18, 0.085), darkPolymer);
+    grip.position.set(0, -0.14, 0.16);
+    grip.rotation.x = 0.25;
+    const sideShells = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.18), crimsonMat);
+    sideShells.position.set(-0.075, 0.01, -0.02);
+    g.add(receiver, barrel, underTube, pump, muzzleRing, grip, sideShells);
+    attachMuzzleFlash(g, -0.74, 0xff8f2b);
   } else if (weaponId === 'nyan') {
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.16, 0.78), chrome);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.08), darkPolymer);
-    grip.position.set(0, -0.14, 0.22);
+    // Prism Railgun: Twin magnetic accelerator prongs + glowing capacitor coils + optic
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.56), gunMetal);
+    const prongTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.52), chrome);
+    prongTop.position.set(0, 0.065, -0.42);
+    const prongBot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.52), chrome);
+    prongBot.position.set(0, -0.04, -0.42);
+    const railBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(0.035, 0.03, 0.56),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    railBeam.position.set(0, 0.012, -0.4);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.08), darkPolymer);
+    grip.position.set(0, -0.14, 0.18);
     grip.rotation.x = 0.22;
-    g.add(chassis, grip);
-    const colors = [0xff4d5a, 0xff9933, 0xffd447, 0x4dff88, 0x3bf0ff, 0xb56bff];
-    colors.forEach((c, idx) => {
-      const coil = new THREE.Mesh(
-        new THREE.BoxGeometry(0.21, 0.022, 0.56),
-        new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.6, roughness: 0.2 })
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.22, 14), darkPolymer);
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, 0.115, 0.04);
+    g.add(core, prongTop, prongBot, railBeam, grip, scope);
+
+    const coils = [0x38bdf8, 0x1ad991, 0xf5a623, 0xff4655];
+    coils.forEach((c, idx) => {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.068, 0.01, 8, 16),
+        new THREE.MeshBasicMaterial({ color: c })
       );
-      coil.position.set(0, -0.05 + idx * 0.024, -0.08);
-      g.add(coil);
+      ring.position.set(0, 0.012, -0.24 - idx * 0.11);
+      g.add(ring);
     });
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.12), gunMetal);
-    muzzle.position.z = -0.44;
-    g.add(muzzle);
+    attachMuzzleFlash(g, -0.7, 0x38bdf8);
   } else if (weaponId === 'dubstep') {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.25, 0.72), gunMetal);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.36), chrome);
-    handle.position.set(0, 0.17, 0);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.68), gunMetal);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.34), chrome);
+    handle.position.set(0, 0.16, 0);
     const woofer = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.125, 0.125, 0.06, 22),
-      new THREE.MeshBasicMaterial({ color: 0x3bf0ff })
+      new THREE.CylinderGeometry(0.12, 0.12, 0.06, 22),
+      new THREE.MeshBasicMaterial({ color: 0xf5a623 })
     );
     woofer.rotation.x = Math.PI / 2;
-    woofer.position.z = -0.37;
+    woofer.position.z = -0.35;
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.13, 0.018, 10, 22),
-      new THREE.MeshBasicMaterial({ color: 0xff4fd8 })
+      new THREE.TorusGeometry(0.125, 0.018, 10, 22),
+      new THREE.MeshBasicMaterial({ color: 0xff4655 })
     );
-    ring.position.z = -0.38;
-    g.add(box, handle, woofer, ring);
+    ring.position.z = -0.36;
+    const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.44), crimsonMat);
+    sideTrim.position.set(0, 0, -0.04);
+    g.add(box, handle, woofer, ring, sideTrim);
+    attachMuzzleFlash(g, -0.44, 0xf5a623);
   } else if (weaponId === 'nokia') {
     const phone = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.35, 0.065),
-      new THREE.MeshStandardMaterial({ color: 0x26355c, metalness: 0.55, roughness: 0.28 })
+      new THREE.MeshStandardMaterial({ color: 0x223054, metalness: 0.65, roughness: 0.26 })
     );
     const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.072), chrome);
     bezel.position.y = 0.065;
     const screen = new THREE.Mesh(
       new THREE.BoxGeometry(0.105, 0.105, 0.076),
-      new THREE.MeshBasicMaterial({ color: 0x8be89f })
+      new THREE.MeshBasicMaterial({ color: 0x7df0a4 })
     );
     screen.position.y = 0.065;
     const keypad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.072), darkPolymer);
     keypad.position.y = -0.085;
     g.add(phone, bezel, screen, keypad);
     g.rotation.set(-0.35, -0.25, 0.15);
+  } else if (weaponId === 'minigun') {
+    // Vulcan Overlord: Heavy rotary housing + 6 spinning barrels + ammo drum
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.36, 16), gunMetal);
+    housing.rotation.x = Math.PI / 2;
+    housing.position.set(0, -0.02, 0.02);
+
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 16), crimsonMat);
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(-0.14, -0.1, 0.04);
+
+    const topHandle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.24), chrome);
+    topHandle.position.set(0, 0.14, 0.04);
+
+    const spinner = new THREE.Group();
+    spinner.position.set(0, -0.02, -0.45);
+    const barrelGeo = new THREE.CylinderGeometry(0.017, 0.017, 0.62, 10);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const b = new THREE.Mesh(barrelGeo, i % 2 === 0 ? chrome : gunMetal);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(Math.cos(ang) * 0.062, Math.sin(ang) * 0.062, 0);
+      spinner.add(b);
+    }
+    const clampRing = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 8, 18), crimsonMat);
+    clampRing.position.z = -0.22;
+    spinner.add(clampRing);
+    g.userData.spinner = spinner;
+
+    g.add(housing, drum, topHandle, spinner);
+    attachMuzzleFlash(g, -0.78, 0xff4655);
   } else {
-    // Detailed Tactical Pew Blaster
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.62), gunMetal);
-    const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.5), darkPolymer);
-    upperRail.position.set(0, 0.085, -0.04);
+    // VX-9 Pulse Rifle (Default Starter): Sharp tactical rifle with glowing sight + slide
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.135, 0.6), gunMetal);
+    const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.03, 0.48), darkPolymer);
+    upperRail.position.set(0, 0.082, -0.04);
     const holoHousing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.11), gunMetal);
-    holoHousing.position.set(0, 0.125, 0.06);
+    holoHousing.position.set(0, 0.124, 0.06);
     const holoLens = new THREE.Mesh(
       new THREE.PlaneGeometry(0.045, 0.035),
-      new THREE.MeshBasicMaterial({ color: 0x4dff88, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0x1ad991, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
     );
     holoLens.position.set(0, 0.128, 0.06);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.34, 14), chrome);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.36, 14), chrome);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0.02, -0.44);
-    const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.1), gunMetal);
-    muzzleBrake.position.set(0, 0.02, -0.61);
+    const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.072, 0.1), gunMetal);
+    muzzleBrake.position.set(0, 0.02, -0.62);
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.08), darkPolymer);
     grip.position.set(0, -0.13, 0.18);
     grip.rotation.x = 0.24;
-    const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.06), darkPolymer);
-    foregrip.position.set(0, -0.11, -0.18);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.17, 0.08), crimsonMat);
+    mag.position.set(0, -0.14, -0.06);
+    mag.rotation.x = -0.16;
     const energyCore = new THREE.Mesh(
-      new THREE.BoxGeometry(0.128, 0.035, 0.38),
-      new THREE.MeshBasicMaterial({ color: 0x4dff88 })
+      new THREE.BoxGeometry(0.124, 0.03, 0.36),
+      new THREE.MeshBasicMaterial({ color: 0x1ad991 })
     );
     energyCore.position.set(0, 0.02, -0.08);
-    g.add(receiver, upperRail, holoHousing, holoLens, barrel, muzzleBrake, grip, foregrip, energyCore);
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.18), chrome);
+    slide.position.set(0, 0.065, -0.14);
+    g.userData.slide = slide;
+    g.add(receiver, upperRail, holoHousing, holoLens, barrel, muzzleBrake, grip, mag, energyCore, slide);
+    attachMuzzleFlash(g, -0.7, 0x1ad991);
   }
 
   return g;
@@ -1185,30 +1310,37 @@ export function createProjectileMesh(kind, color) {
   }
   if (kind === 'taco') {
     return new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.28, 0.14, 12, 1, false, 0, Math.PI),
+      new THREE.CylinderGeometry(0.26, 0.26, 0.14, 12, 1, false, 0, Math.PI),
       new THREE.MeshStandardMaterial({ color: 0xffb838, emissive: 0x663300 })
     );
   }
   if (kind === 'nyan') {
     return new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 0.18, 0.95),
-      new THREE.MeshBasicMaterial({ color: 0xff4fd8 })
+      new THREE.BoxGeometry(0.14, 0.14, 1.35),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
   }
   if (kind === 'dubstep') {
-    return new THREE.Mesh(
-      new THREE.SphereGeometry(0.36, 14, 14),
-      new THREE.MeshBasicMaterial({ color: 0x3bf0ff })
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 14, 14),
+      new THREE.MeshBasicMaterial({ color: 0xf5a623 })
     );
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.45, 0.05, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0xff4655 })
+    );
+    g.add(core, halo);
+    return g;
   }
   if (kind === 'enemy') {
     return new THREE.Mesh(
       new THREE.SphereGeometry(0.26, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff4d5a })
+      new THREE.MeshBasicMaterial({ color: 0xff4655 })
     );
   }
   return new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 10, 10),
+    new THREE.BoxGeometry(0.1, 0.1, 0.65),
     new THREE.MeshBasicMaterial({ color })
   );
 }
