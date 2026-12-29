@@ -162,6 +162,7 @@ const state = {
   combo: 1,
   maxCombo: 1,
   comboTimer: 0,
+  streakKills: 0,
   chaosCharge: 0,
   chaosEventsTriggered: 0,
   nextChaosTimer: 16,
@@ -279,6 +280,7 @@ function startNewRun() {
   state.combo = 1;
   state.maxCombo = 1;
   state.comboTimer = 0;
+  state.streakKills = 0;
   state.chaosCharge = 25;
   state.chaosEventsTriggered = 0;
   state.nextChaosTimer = getModeConfig().chaosInterval;
@@ -425,7 +427,11 @@ function spawnZombie(forcedType = null, pos = null) {
   const rig = createZombieMesh(type, def.color, false);
   rig.group.position.set(pt.x, 0, pt.z);
   worldGroup.add(rig.group);
-  if (Math.random() < 0.28) sound.zombieGroan();
+  if (type === 'chungus') {
+    memes.trigger('tooManyZombies', state.time);
+  } else if (Math.random() < 0.28) {
+    sound.zombieGroan();
+  }
 
   state.zombies.push({
     type,
@@ -462,6 +468,7 @@ function spawnBoss(bossDef, wave) {
   const rig = createZombieMesh(bossDef.id, bossDef.color, true);
   rig.group.position.set(pt.x, 0, pt.z);
   worldGroup.add(rig.group);
+  memes.trigger('tooManyZombies', state.time);
 
   state.zombies.push({
     type: bossDef.id,
@@ -724,9 +731,16 @@ function killZombie(z) {
 
   state.kills += 1;
   state.comboTimer = 2.8;
+  state.streakKills += 1;
   state.combo = Math.min(10, state.combo + (z.isBoss ? 3 : 0.25));
   state.maxCombo = Math.max(state.maxCombo, Math.floor(state.combo));
   sound.comboKill(Math.floor(state.combo));
+
+  if (z.isBoss || z.type === 'chungus') {
+    memes.trigger('bigZombieKill', state.time, true);
+  } else if (state.streakKills >= 4 && state.streakKills % 4 === 0) {
+    memes.trigger('killStreak', state.time);
+  }
 
   const modeCfg = getModeConfig();
   const euroMult = state.activeChaos && state.activeChaos.id === 'eurobeat' ? 2 : 1;
@@ -978,9 +992,12 @@ function update(dt) {
     if (state.toastTimer <= 0) el.waveToast.classList.add('hidden');
   }
 
-  if (state.combo > 1) {
+  if (state.combo > 1 || state.streakKills > 0) {
     state.comboTimer -= dt;
-    if (state.comboTimer <= 0) state.combo = 1;
+    if (state.comboTimer <= 0) {
+      state.combo = 1;
+      state.streakKills = 0;
+    }
   }
 
   if (state.activeChaos) {

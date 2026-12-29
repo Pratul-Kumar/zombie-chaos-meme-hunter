@@ -1,52 +1,74 @@
 import { sound } from './audio.js';
 
+function memeUrl(filename) {
+  return `./assets/memes/${encodeURIComponent(filename)}`;
+}
+
 /**
- * Drop your meme audio files (.mp3 / .wav / .ogg) into ./assets/memes/
- * and set each slot's `src` path below (e.g. './assets/memes/win.mp3').
- * Leave `src: null` to use the built-in synth fallback until you add your audio!
+ * Mapped directly to your uploaded files in ./assets/memes/
  */
 export const MEME_SLOTS = {
   zombieHit: {
     label: 'ZOMBIE HIT',
     text: 'EMOTIONAL DAMAGE!',
     color: '#ffd447',
-    cooldown: 5.5,
-    src: null // e.g. './assets/memes/zombie-hit.mp3'
+    cooldown: 9.0,
+    maxDurationMs: 4500,
+    randomStart: true,
+    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
   },
   playerHit: {
     label: 'PLAYER BONKED',
     text: 'BRUH MOMENT!',
     color: '#ff9933',
-    cooldown: 4.5,
-    src: null // e.g. './assets/memes/player-hit.mp3'
+    cooldown: 6.5,
+    maxDurationMs: 4000,
+    randomStart: true,
+    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
   },
   lowHealth: {
     label: 'LOW HEALTH',
     text: 'CALL AN AMBULANCE... BUT NOT FOR ME!',
     color: '#ff4d5a',
     cooldown: 11.0,
-    src: null // e.g. './assets/memes/low-health.mp3'
+    maxDurationMs: 4500,
+    randomStart: true,
+    src: memeUrl('vidssave.com Ranking The Funniest Indian Memes 😂_ #Shorts #shortsfeed 48KBPS.mp3')
+  },
+  killStreak: {
+    label: '4+ KILL STREAK!',
+    text: 'UNSTOPPABLE MEME STREAK!!',
+    color: '#3bf0ff',
+    cooldown: 6.0,
+    src: memeUrl('WHEN kill 4+ zombine streak.mp3')
+  },
+  bigZombieKill: {
+    label: 'BIG ZOMBIE DOWN!',
+    text: 'CHUNGUS / BOSS DELETED!!',
+    color: '#ffd447',
+    cooldown: 3.0,
+    src: memeUrl('when kill big zombine.mp3')
   },
   tooManyZombies: {
-    label: 'HORDE ALERT',
+    label: 'HORDE / BIG ZOMBIE ALERT!',
     text: 'WHY ARE YOU RUNNING?! TOO MANY ZOMBIES!',
     color: '#ff4fd8',
-    cooldown: 13.0,
-    src: null // e.g. './assets/memes/too-many-zombies.mp3'
+    cooldown: 12.0,
+    src: memeUrl('when two many zombie or big zomie.mp3')
   },
   win: {
     label: 'VICTORY MEME',
     text: 'GG EZ! CERTIFIED GIGACHAD HUNTER!',
     color: '#4dff88',
     cooldown: 2.0,
-    src: null // e.g. './assets/memes/win.mp3'
+    src: memeUrl('when win.mp3')
   },
   lose: {
     label: 'DEFEAT MEME',
     text: 'SKILL ISSUE / DIRECTED BY ROBERT B. WEIDE',
     color: '#ff4d5a',
     cooldown: 2.0,
-    src: null // e.g. './assets/memes/lose.mp3'
+    src: memeUrl('when died.mp3')
   }
 };
 
@@ -54,6 +76,8 @@ class MemeManager {
   constructor() {
     this.lastTriggered = {};
     this.audioCache = new Map();
+    this.currentAudio = null;
+    this.stopTimer = null;
     this.bannerEl = null;
     this.bannerTitleEl = null;
     this.bannerTextEl = null;
@@ -68,6 +92,20 @@ class MemeManager {
 
   resetCooldowns() {
     this.lastTriggered = {};
+    this.stopCurrentAudio();
+  }
+
+  stopCurrentAudio() {
+    clearTimeout(this.stopTimer);
+    if (this.currentAudio) {
+      try {
+        this.currentAudio.pause();
+        this.currentAudio.currentTime = 0;
+      } catch {
+        // Ignore media reset errors
+      }
+      this.currentAudio = null;
+    }
   }
 
   trigger(slotKey, nowSeconds, force = false) {
@@ -80,7 +118,6 @@ class MemeManager {
     }
     this.lastTriggered[slotKey] = nowSeconds;
 
-    // Show visual meme banner
     if (this.bannerEl && this.bannerTitleEl && this.bannerTextEl) {
       this.bannerTitleEl.textContent = slot.label;
       this.bannerTextEl.textContent = slot.text;
@@ -91,13 +128,12 @@ class MemeManager {
       clearTimeout(this.bannerTimer);
       this.bannerTimer = setTimeout(() => {
         this.bannerEl.classList.add('hidden');
-      }, 2400);
+      }, 2600);
     }
 
-    // Play custom audio if user configured `src`, otherwise fallback synth meme stinger
     if (sound.sfxEnabled) {
       if (slot.src) {
-        this._playCustomAudio(slot.src, slotKey);
+        this._playCustomAudio(slot, slotKey);
       } else {
         this._playFallbackStinger(slotKey);
       }
@@ -106,18 +142,36 @@ class MemeManager {
     return true;
   }
 
-  _playCustomAudio(src, slotKey) {
+  _playCustomAudio(slot, slotKey) {
     try {
-      let audio = this.audioCache.get(src);
+      this.stopCurrentAudio();
+
+      let audio = this.audioCache.get(slot.src);
       if (!audio) {
-        audio = new Audio(src);
-        this.audioCache.set(src, audio);
+        audio = new Audio(slot.src);
+        audio.preload = 'auto';
+        this.audioCache.set(slot.src, audio);
       }
-      audio.currentTime = 0;
-      audio.volume = 0.85;
+
+      if (slot.randomStart && Number.isFinite(audio.duration) && audio.duration > 8) {
+        audio.currentTime = Math.random() * Math.max(0, audio.duration - 6);
+      } else {
+        audio.currentTime = 0;
+      }
+
+      audio.volume = 0.88;
+      this.currentAudio = audio;
       audio.play().catch(() => {
         this._playFallbackStinger(slotKey);
       });
+
+      if (slot.maxDurationMs) {
+        this.stopTimer = setTimeout(() => {
+          if (this.currentAudio === audio) {
+            this.stopCurrentAudio();
+          }
+        }, slot.maxDurationMs);
+      }
     } catch {
       this._playFallbackStinger(slotKey);
     }
