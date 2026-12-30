@@ -1536,6 +1536,53 @@ body.layout-mobile .meme-toast {
   font-variant-numeric: tabular-nums;
 }
 
+.diff-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.diff-pill {
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(244, 240, 232, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ivory);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+
+.diff-pill:hover {
+  border-color: var(--gold);
+}
+
+.diff-pill.active[data-diff="easy"] {
+  background: rgba(26, 217, 145, 0.22);
+  border-color: #1ad991;
+  color: #1ad991;
+}
+
+.diff-pill.active[data-diff="normal"] {
+  background: rgba(245, 166, 35, 0.22);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.diff-pill.active[data-diff="hard"] {
+  background: rgba(255, 70, 85, 0.24);
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
+.diff-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
 .mode-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

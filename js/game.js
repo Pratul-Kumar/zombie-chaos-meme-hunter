@@ -39,14 +39,51 @@ const DEFAULT_SETTINGS = {
   sfxEnabled: true,
   musicEnabled: true,
   sfxVol: 90,
-  musicVol: 52
+  musicVol: 52,
+  difficulty: 'normal',
+  autoMemes: true
 };
+
+const DIFFICULTY_LEVELS = {
+  easy: {
+    label: 'EASY',
+    desc: 'Less zombies (0.6x horde) • Calmer spawns & lighter damage.',
+    countMult: 0.6,
+    spawnMult: 0.78,
+    hpMult: 0.8,
+    dmgMult: 0.75,
+    rewardMult: 0.9
+  },
+  normal: {
+    label: 'NORMAL',
+    desc: 'Balanced zombie waves & damage.',
+    countMult: 1.0,
+    spawnMult: 1.0,
+    hpMult: 1.0,
+    dmgMult: 1.0,
+    rewardMult: 1.0
+  },
+  hard: {
+    label: 'HARD',
+    desc: 'More zombies (1.6x horde) • Faster spawns & +35% Loot.',
+    countMult: 1.6,
+    spawnMult: 1.45,
+    hpMult: 1.2,
+    dmgMult: 1.25,
+    rewardMult: 1.35
+  }
+};
+
+function getDifficultyConfig() {
+  return DIFFICULTY_LEVELS[settings.difficulty] || DIFFICULTY_LEVELS.normal;
+}
 
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw);
+    const validDiff = parsed.difficulty === 'easy' || parsed.difficulty === 'hard' ? parsed.difficulty : 'normal';
     return {
       touchSens: Math.min(2.5, Math.max(0.4, Number(parsed.touchSens) || DEFAULT_SETTINGS.touchSens)),
       mouseSens: Math.min(2.5, Math.max(0.3, Number(parsed.mouseSens) || DEFAULT_SETTINGS.mouseSens)),
@@ -54,7 +91,9 @@ function loadSettings() {
       sfxEnabled: parsed.sfxEnabled !== undefined ? Boolean(parsed.sfxEnabled) : DEFAULT_SETTINGS.sfxEnabled,
       musicEnabled: parsed.musicEnabled !== undefined ? Boolean(parsed.musicEnabled) : DEFAULT_SETTINGS.musicEnabled,
       sfxVol: parsed.sfxVol !== undefined ? Math.min(100, Math.max(0, Number(parsed.sfxVol) || 0)) : DEFAULT_SETTINGS.sfxVol,
-      musicVol: parsed.musicVol !== undefined ? Math.min(100, Math.max(0, Number(parsed.musicVol) || 0)) : DEFAULT_SETTINGS.musicVol
+      musicVol: parsed.musicVol !== undefined ? Math.min(100, Math.max(0, Number(parsed.musicVol) || 0)) : DEFAULT_SETTINGS.musicVol,
+      difficulty: validDiff,
+      autoMemes: parsed.autoMemes !== undefined ? Boolean(parsed.autoMemes) : DEFAULT_SETTINGS.autoMemes
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -240,7 +279,10 @@ const el = {
   rangeSfxVol: document.getElementById('range-sfx-vol'),
   valSfxVol: document.getElementById('val-sfx-vol'),
   rangeMusicVol: document.getElementById('range-music-vol'),
-  valMusicVol: document.getElementById('val-music-vol')
+  valMusicVol: document.getElementById('val-music-vol'),
+  difficultySelector: document.getElementById('difficulty-selector'),
+  diffDesc: document.getElementById('diff-desc'),
+  btnAutoMemes: document.getElementById('btn-auto-memes')
 };
 
 memes.bindUI(el.memeToast, el.memeToastTitle, el.memeToastText);
@@ -563,13 +605,18 @@ const WEAPON_UNLOCK_LEVEL = {
   minigun: 7
 };
 
+let ambientGroanTimer = 1.5;
+let lastDeathSfxAt = -99;
+
 function beginWave(waveNum) {
   state.wave = waveNum;
   state.waveCleared = false;
   state.waveSpawned = 0;
   state.waveCooldown = 0;
   state.spawnTimer = 0.5;
-  state.waveKillsTarget = Math.round(9 + waveNum * 4.5);
+  ambientGroanTimer = 1.4;
+  const baseTarget = Math.round(9 + waveNum * 4.5);
+  state.waveKillsTarget = Math.max(5, Math.round(baseTarget * getDifficultyConfig().countMult));
 
   if (waveNum > 1) {
     addCoins(30 + waveNum * 6);
@@ -674,13 +721,17 @@ function spawnZombie(forcedType = null, pos = null) {
   const def = ZOMBIE_TYPES[type];
   const pt = pos || spawnEdgePoint();
   const scale = 1 + (state.wave - 1) * 0.14;
+  const diffCfg = getDifficultyConfig();
   const rig = createZombieMesh(type, def.color, false, setupCsmMat);
   rig.group.position.set(pt.x, 0, pt.z);
   worldGroup.add(rig.group);
   if (type === 'chungus') {
     memes.trigger('tooManyZombies', state.time);
-  } else if (Math.random() < 0.32) {
-    sound.zombieGroan(0.3);
+    sound.zombieGroan(0.65, 0.72);
+  } else if (type === 'runner' || type === 'karen') {
+    if (Math.random() < 0.45) sound.zombieHiss(0.52);
+  } else if (Math.random() < 0.45) {
+    sound.zombieGroan(0.45);
   }
 
   state.zombies.push({
@@ -693,11 +744,11 @@ function spawnZombie(forcedType = null, pos = null) {
     vy: 0,
     knockVx: 0,
     knockVz: 0,
-    hp: Math.round(def.hp * scale),
-    maxHp: Math.round(def.hp * scale),
+    hp: Math.round(def.hp * scale * diffCfg.hpMult),
+    maxHp: Math.round(def.hp * scale * diffCfg.hpMult),
     speed: def.speed * (1 + Math.min(0.45, (state.wave - 1) * 0.035)),
     radius: def.radius,
-    damage: def.damage,
+    damage: Math.max(1, Math.round(def.damage * diffCfg.dmgMult)),
     score: def.score,
     coins: def.coins,
     color: def.color,
@@ -715,11 +766,12 @@ function spawnZombie(forcedType = null, pos = null) {
 function spawnBoss(bossDef, wave) {
   const pt = spawnEdgePoint();
   const scale = 1 + Math.max(0, Math.floor(wave / 3) - 1) * 0.45;
+  const diffCfg = getDifficultyConfig();
   const rig = createZombieMesh(bossDef.id, bossDef.color, true, setupCsmMat);
   rig.group.position.set(pt.x, 0, pt.z);
   worldGroup.add(rig.group);
   memes.trigger('tooManyZombies', state.time);
-  sound.zombieGroan(0.3);
+  sound.bossRoar();
 
   state.zombies.push({
     type: bossDef.id,
@@ -731,11 +783,11 @@ function spawnBoss(bossDef, wave) {
     vy: 0,
     knockVx: 0,
     knockVz: 0,
-    hp: Math.round(bossDef.hp * scale),
-    maxHp: Math.round(bossDef.hp * scale),
+    hp: Math.round(bossDef.hp * scale * diffCfg.hpMult),
+    maxHp: Math.round(bossDef.hp * scale * diffCfg.hpMult),
     speed: bossDef.speed,
     radius: bossDef.radius,
-    damage: bossDef.damage,
+    damage: Math.max(1, Math.round(bossDef.damage * diffCfg.dmgMult)),
     score: bossDef.score,
     coins: bossDef.coins,
     color: bossDef.color,
@@ -1023,6 +1075,10 @@ function killZombie(z) {
   state.combo = Math.min(10, state.combo + (z.isBoss ? 3 : 0.25));
   state.maxCombo = Math.max(state.maxCombo, Math.floor(state.combo));
   sound.comboKill(Math.floor(state.combo));
+  if (z.isBoss || state.time - lastDeathSfxAt > 0.14) {
+    lastDeathSfxAt = state.time;
+    sound.zombieDeath(z.isBoss);
+  }
 
   if (z.isBoss || z.type === 'chungus') {
     memes.trigger('bigZombieKill', state.time, true);
@@ -1031,8 +1087,9 @@ function killZombie(z) {
   }
 
   const modeCfg = getModeConfig();
+  const diffCfg = getDifficultyConfig();
   const euroMult = state.activeChaos && state.activeChaos.id === 'eurobeat' ? 2 : 1;
-  state.score += Math.round(z.score * Math.floor(state.combo) * modeCfg.scoreMult * euroMult);
+  state.score += Math.round(z.score * Math.floor(state.combo) * modeCfg.scoreMult * diffCfg.rewardMult * euroMult);
   if (state.score > state.bestScore) {
     state.bestScore = state.score;
     localStorage.setItem(STORAGE_KEY, String(state.bestScore));
@@ -1051,7 +1108,7 @@ function killZombie(z) {
 
   const coinBonus = 1 + state.perkLevels.magnet * 0.15;
   const stonksBonus = state.player.stonksTimer > 0 ? 2 : 1;
-  const totalCoins = Math.max(1, Math.round(z.coins * modeCfg.coinMult * coinBonus * stonksBonus));
+  const totalCoins = Math.max(1, Math.round(z.coins * modeCfg.coinMult * diffCfg.rewardMult * coinBonus * stonksBonus));
   const coinStacks = z.isBoss ? 7 : Math.min(3, Math.ceil(totalCoins / 5));
   const perCoin = Math.max(1, Math.round(totalCoins / coinStacks));
   for (let i = 0; i < coinStacks; i++) {
@@ -1328,6 +1385,7 @@ function update(dt) {
     }
   }
 
+  memes.updateAuto(dt, state.time, settings.autoMemes);
   updatePlayer(dt);
   updateWaveDirector(dt);
   updateZombies(dt);
@@ -1541,6 +1599,9 @@ function updateCameraAndViewmodel(dt) {
     const swing = moving ? Math.sin(state.time * 12) * 0.5 : 0;
     playerAvatar.leftLeg.rotation.x = swing;
     playerAvatar.rightLeg.rotation.x = -swing;
+    if (playerAvatar.armL) {
+      playerAvatar.armL.rotation.x = 0.25 - swing * 0.65;
+    }
 
     // Over-the-right-shoulder 3rd-person camera so crosshair stays clear of the head
     const camDist = 6.0;
@@ -1562,8 +1623,8 @@ function updateWaveDirector(dt) {
     if (state.spawnTimer <= 0) {
       spawnZombie();
       state.waveSpawned += 1;
-      const baseRate = Math.max(0.26, 1.1 - state.wave * 0.06);
-      state.spawnTimer = baseRate / getModeConfig().spawnMult;
+      const baseRate = Math.max(0.24, 1.1 - state.wave * 0.06);
+      state.spawnTimer = baseRate / (getModeConfig().spawnMult * getDifficultyConfig().spawnMult);
     }
   } else if (state.zombies.length === 0) {
     if (!state.endlessMode && state.wave >= MAX_CAMPAIGN_LEVEL) {
@@ -1592,6 +1653,29 @@ function updateZombies(dt) {
   const euroMult = state.activeChaos && state.activeChaos.id === 'eurobeat' ? 1.3 : 1;
   const bigHeadActive = state.activeChaos && state.activeChaos.id === 'bighead';
   const grav = state.activeChaos && state.activeChaos.id === 'lowgrav' ? 12 : 26;
+
+  // Periodic ambient zombie horde sounds scaled by proximity of nearest zombie
+  if (state.zombies.length > 0) {
+    ambientGroanTimer -= dt;
+    if (ambientGroanTimer <= 0) {
+      ambientGroanTimer = Math.max(1.5, 3.8 - Math.min(2.0, state.zombies.length * 0.14)) + Math.random() * 1.4;
+      let nearest = state.zombies[0];
+      let bestDist = Infinity;
+      for (const zb of state.zombies) {
+        const d = Math.hypot(p.x - zb.x, p.z - zb.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = zb;
+        }
+      }
+      const proximity = Math.max(0.22, Math.min(0.85, 1.0 - bestDist / 48));
+      if (nearest.type === 'runner' || nearest.type === 'karen') {
+        sound.zombieHiss(proximity * 0.8);
+      } else {
+        sound.zombieGroan(proximity, nearest.isBoss ? 0.68 : 1.0);
+      }
+    }
+  }
 
   for (let i = state.zombies.length - 1; i >= 0; i--) {
     const z = state.zombies[i];
@@ -1654,6 +1738,7 @@ function updateZombies(dt) {
         z.chargeTimer = 4.2;
         z.knockVx += nx * 24;
         z.knockVz += nz * 24;
+        sound.bossRoar();
         addFloatingText(z.x, z.y + 4.4, z.z, 'COMIN THROUGH!', '#ff4d5a', 46);
       }
     }
@@ -1693,17 +1778,19 @@ function updateZombies(dt) {
 
     resolveArenaAndObstacles(z, z.radius, false);
 
-    // Update 3D mesh, jaw chatter & walk animation
+    // Update 3D mesh, jaw chatter, arms & walk animation
     z.rig.group.position.set(z.x, z.y, z.z);
     z.rig.group.rotation.y = Math.atan2(dx, dz);
     const swing = Math.sin(state.time * (z.speed * 2.1) + z.seed) * 0.55;
     z.rig.legL.rotation.x = swing;
     z.rig.legR.rotation.x = -swing;
+    const baseArm = z.type === 'runner' ? 0.95 : -1.25;
+    if (z.rig.armL && z.rig.armR) {
+      z.rig.armL.rotation.x = baseArm + swing * 0.25;
+      z.rig.armR.rotation.x = baseArm - swing * 0.25;
+    }
     if (z.rig.jaw) {
       z.rig.jaw.position.y = -0.24 - Math.abs(Math.sin(state.time * 6 + z.seed)) * 0.08;
-    }
-    if (Math.random() < 0.0018) {
-      sound.zombieGroan(0.3);
     }
 
     // Player collision
@@ -1712,6 +1799,7 @@ function updateZombies(dt) {
       if (z.explodes) {
         killZombie(z);
       } else {
+        if (p.invulnTimer <= 0) sound.zombieBite();
         hurtPlayer(z.damage, `Bonked by ${z.name}`);
       }
     }
@@ -2242,6 +2330,17 @@ function syncSettingsUI() {
   if (el.valSfxVol) el.valSfxVol.textContent = `${settings.sfxVol}%`;
   if (el.rangeMusicVol) el.rangeMusicVol.value = String(settings.musicVol);
   if (el.valMusicVol) el.valMusicVol.textContent = `${settings.musicVol}%`;
+  if (el.btnAutoMemes) {
+    el.btnAutoMemes.textContent = `RANDOM MEMES: ${settings.autoMemes ? 'ON' : 'OFF'}`;
+  }
+  if (el.difficultySelector) {
+    el.difficultySelector.querySelectorAll('.diff-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.diff === settings.difficulty);
+    });
+  }
+  if (el.diffDesc) {
+    el.diffDesc.textContent = getDifficultyConfig().desc;
+  }
 }
 
 function openLobbySettings() {
@@ -2780,6 +2879,30 @@ if (el.btnSensReset) {
     settings.touchSens = DEFAULT_SETTINGS.touchSens;
     settings.mouseSens = DEFAULT_SETTINGS.mouseSens;
     settings.swipeBoost = DEFAULT_SETTINGS.swipeBoost;
+    syncSettingsUI();
+    saveSettings();
+  });
+}
+
+if (el.difficultySelector) {
+  el.difficultySelector.querySelectorAll('.diff-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextDiff = btn.dataset.diff;
+      if (!DIFFICULTY_LEVELS[nextDiff]) return;
+      settings.difficulty = nextDiff;
+      if (state.phase === 'paused' && state.wave > 0) {
+        const baseTarget = Math.round(9 + state.wave * 4.5);
+        state.waveKillsTarget = Math.max(state.waveSpawned, Math.max(5, Math.round(baseTarget * getDifficultyConfig().countMult)));
+      }
+      syncSettingsUI();
+      saveSettings();
+    });
+  });
+}
+
+if (el.btnAutoMemes) {
+  el.btnAutoMemes.addEventListener('click', () => {
+    settings.autoMemes = !settings.autoMemes;
     syncSettingsUI();
     saveSettings();
   });

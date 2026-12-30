@@ -271,7 +271,17 @@
       <div class="panel small-panel settings-panel">
         <div id="pause-kicker" class="modal-kicker">TACTICAL PAUSE</div>
         <h2 id="pause-title">SETTINGS</h2>
-        <p class="subtitle">Sensitivity control, audio &amp; music.</p>
+        <p class="subtitle">Mode level, sensitivity, audio &amp; memes.</p>
+
+        <div class="settings-group">
+          <div class="settings-group-title">MODE LEVEL</div>
+          <div id="difficulty-selector" class="diff-pills">
+            <button class="diff-pill" data-diff="easy" type="button">EASY</button>
+            <button class="diff-pill active" data-diff="normal" type="button">NORMAL</button>
+            <button class="diff-pill" data-diff="hard" type="button">HARD</button>
+          </div>
+          <div id="diff-desc" class="diff-desc">Balanced zombie waves &amp; damage.</div>
+        </div>
 
         <div class="settings-group">
           <div class="settings-group-title">SENSITIVITY CONTROL</div>
@@ -298,7 +308,7 @@
         </div>
 
         <div class="settings-group">
-          <div class="settings-group-title">AUDIO &amp; MUSIC</div>
+          <div class="settings-group-title">AUDIO, MUSIC &amp; MEMES</div>
           <div class="audio-setting-row">
             <button id="btn-sfx" class="hud-btn toggle-pill audio-toggle-btn" type="button">AUDIO: ON</button>
             <input id="range-sfx-vol" class="sens-slider" type="range" min="0" max="100" step="5" value="90" aria-label="Audio Volume" />
@@ -309,6 +319,10 @@
             <button id="btn-music" class="hud-btn toggle-pill audio-toggle-btn" type="button">MUSIC: ON</button>
             <input id="range-music-vol" class="sens-slider" type="range" min="0" max="100" step="5" value="52" aria-label="Music Volume" />
             <strong id="val-music-vol" class="audio-pct">52%</strong>
+          </div>
+
+          <div class="settings-inline-actions">
+            <button id="btn-auto-memes" class="hud-btn toggle-pill" type="button">RANDOM MEMES: ON</button>
           </div>
         </div>
 

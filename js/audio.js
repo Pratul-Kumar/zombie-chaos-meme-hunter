@@ -220,16 +220,98 @@ class SoundEngine {
     this._osc(base, 0.08, 'triangle', 0.08, base * 1.15);
   }
 
-  zombieGroan(intensity = 0.3) {
+  zombieGroan(intensity = 0.45, pitchMult = 1) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const vol = Math.max(0.01, Math.min(1, intensity));
-    const f = 82 + Math.random() * 44;
-    // Layered low-intensity zombie vocal growl (~30% intensity)
-    this._osc(f, 0.42, 'sawtooth', 0.095 * vol, f * 0.68);
-    this._osc(f * 1.48, 0.36, 'triangle', 0.065 * vol, f * 0.92, 0.03);
-    this._noise(0.28, 0.075 * vol, 'bandpass', 520 + Math.random() * 220, 2.2);
+    const vol = Math.max(0.05, Math.min(1, intensity));
+    const f = (74 + Math.random() * 38) * pitchMult;
+    this._osc(f, 0.52, 'sawtooth', 0.14 * vol, f * 0.62);
+    this._osc(f * 1.46, 0.44, 'triangle', 0.095 * vol, f * 0.85, 0.04);
+    this._osc(f * 0.55, 0.48, 'sine', 0.11 * vol, f * 0.42, 0.02);
+    this._noise(0.36, 0.11 * vol, 'bandpass', 480 + Math.random() * 260, 2.5);
+  }
+
+  zombieHiss(intensity = 0.65) {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const vol = Math.max(0.05, Math.min(1, intensity));
+    this._noise(0.28, 0.16 * vol, 'bandpass', 1850 + Math.random() * 650, 2.2);
+    this._osc(420 + Math.random() * 140, 0.22, 'sawtooth', 0.09 * vol, 195);
+    this._osc(680, 0.16, 'square', 0.045 * vol, 290, 0.02);
+  }
+
+  zombieBite() {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this._noise(0.14, 0.19, 'bandpass', 950, 1.4);
+    this._osc(210, 0.14, 'sawtooth', 0.15, 72);
+    this._osc(145, 0.18, 'triangle', 0.14, 58, 0.05);
+  }
+
+  zombieDeath(isBoss = false) {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (isBoss) {
+      this._osc(135, 0.85, 'sawtooth', 0.2, 34);
+      this._osc(85, 0.9, 'sine', 0.22, 24, 0.06);
+      this._noise(0.65, 0.2, 'lowpass', 620, 1.4);
+      return;
+    }
+    const f = 140 + Math.random() * 55;
+    this._osc(f, 0.26, 'sawtooth', 0.1, f * 0.42);
+    this._noise(0.16, 0.1, 'lowpass', 720, 1.2);
+  }
+
+  bossRoar() {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this._osc(96, 0.85, 'sawtooth', 0.2, 42);
+    this._osc(144, 0.78, 'sawtooth', 0.14, 62, 0.04);
+    this._osc(54, 0.92, 'sine', 0.24, 28, 0.02);
+    this._noise(0.7, 0.18, 'bandpass', 420, 1.8, 0.05);
+  }
+
+  playMemeSfx(kind = 'vineboom') {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (kind === 'vineboom') {
+      this._osc(115, 0.55, 'sine', 0.28, 34);
+      this._osc(62, 0.65, 'triangle', 0.24, 26);
+      this._noise(0.18, 0.14, 'lowpass', 360, 1.2);
+    } else if (kind === 'bruh') {
+      this._osc(195, 0.28, 'sawtooth', 0.14, 112);
+      this._osc(148, 0.34, 'triangle', 0.14, 88, 0.03);
+    } else if (kind === 'stonks') {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        this._osc(freq, 0.14, 'triangle', 0.12, freq * 1.03, i * 0.065);
+      });
+    } else if (kind === 'illuminati') {
+      [329.63, 392.0, 493.88, 392.0].forEach((freq, i) => {
+        this._osc(freq, 0.22, 'sine', 0.11, freq * 0.99, i * 0.14);
+      });
+    } else if (kind === 'sadtrombone') {
+      [311.13, 293.66, 277.18, 261.63].forEach((freq, i) => {
+        this._osc(freq, i === 3 ? 0.45 : 0.2, 'sawtooth', 0.1, freq * 0.94, i * 0.2);
+      });
+    } else if (kind === 'xp') {
+      [622.25, 466.16, 415.3, 622.25].forEach((freq, i) => {
+        this._osc(freq, 0.16, 'triangle', 0.11, freq, i * 0.1);
+      });
+    } else if (kind === 'rizz') {
+      [440, 554.37, 659.25, 880, 1108.73].forEach((freq, i) => {
+        this._osc(freq, 0.11, 'sine', 0.1, freq * 1.02, i * 0.05);
+      });
+    } else if (kind === 'bonk') {
+      this.bonk();
+    } else {
+      this.airhorn();
+    }
   }
 
   coin() {
