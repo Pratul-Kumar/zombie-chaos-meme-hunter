@@ -24,6 +24,7 @@ import {
   createViewModel,
   createZombieMesh,
   createProjectileMesh,
+  createTracerBeam,
   createPickupMesh
 } from './models3d.js';
 
@@ -195,6 +196,8 @@ scene.add(playerAvatar.group);
 // UI Elements
 const el = {
   chaosFrame: document.getElementById('chaos-frame'),
+  damageArcs: document.getElementById('damage-arcs'),
+  offscreenChevrons: document.getElementById('offscreen-chevrons'),
   crosshair: document.getElementById('crosshair'),
   hitmarker: document.getElementById('hitmarker'),
   pointerHint: document.getElementById('pointer-hint'),
@@ -451,8 +454,155 @@ const state = {
   hazards: [],
   shockwaves: [],
   floatingTexts: [],
-  airstrikes: []
+  airstrikes: [],
+  tracers: []
 };
+
+const MAX_CHEVRONS = 8;
+const chevronPool = [];
+if (el.offscreenChevrons) {
+  for (let i = 0; i < MAX_CHEVRONS; i++) {
+    const ch = document.createElement('div');
+    ch.className = 'offscreen-chevron hidden';
+    ch.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 2L20 19L12 14.5L4 19L12 2Z" fill="currentColor"/></svg>';
+    el.offscreenChevrons.appendChild(ch);
+    chevronPool.push(ch);
+  }
+}
+
+const activeDamageArcs = [];
+
+function clearDirectionalOverlays() {
+  activeDamageArcs.length = 0;
+  if (el.damageArcs) {
+    el.damageArcs.innerHTML = '';
+    el.damageArcs.classList.add('hidden');
+  }
+  for (const ch of chevronPool) ch.classList.add('hidden');
+  if (el.offscreenChevrons) el.offscreenChevrons.classList.add('hidden');
+}
+
+function triggerDamageArc(sourcePos = null) {
+  const p = state.player;
+  if (!el.damageArcs || !p) return;
+
+  let deg = 180;
+  if (sourcePos && Number.isFinite(sourcePos.x) && Number.isFinite(sourcePos.z)) {
+    const dx = sourcePos.x - p.x;
+    const dz = sourcePos.z - p.z;
+    const fwdX = -Math.sin(p.yaw);
+    const fwdZ = -Math.cos(p.yaw);
+    const rightX = Math.cos(p.yaw);
+    const rightZ = -Math.sin(p.yaw);
+    const dotFwd = dx * fwdX + dz * fwdZ;
+    const dotRight = dx * rightX + dz * rightZ;
+    deg = (Math.atan2(dotRight, dotFwd) * 180) / Math.PI;
+  }
+
+  while (activeDamageArcs.length >= 6) {
+    const oldest = activeDamageArcs.shift();
+    if (oldest && oldest.el.parentNode) oldest.el.remove();
+  }
+
+  const arcEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  arcEl.setAttribute('viewBox', '0 0 100 100');
+  arcEl.setAttribute('class', 'damage-arc');
+  arcEl.innerHTML = sourcePos
+    ? '<path d="M 22 15 A 42 42 0 0 1 78 15" fill="none" stroke="#ff2d42" stroke-width="5.5" stroke-linecap="round"/>'
+    : '<circle cx="50" cy="50" r="44" fill="none" stroke="#ff2d42" stroke-width="4" stroke-dasharray="18 14" opacity="0.75"/>';
+  arcEl.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  arcEl.style.opacity = '1';
+  el.damageArcs.classList.remove('hidden');
+  el.damageArcs.appendChild(arcEl);
+
+  activeDamageArcs.push({ el: arcEl, life: 0.85, maxLife: 0.85, deg });
+}
+
+function updateDamageArcs(dt) {
+  for (let i = activeDamageArcs.length - 1; i >= 0; i--) {
+    const arc = activeDamageArcs[i];
+    arc.life -= dt;
+    if (arc.life <= 0) {
+      if (arc.el.parentNode) arc.el.remove();
+      activeDamageArcs.splice(i, 1);
+    } else {
+      const ratio = arc.life / arc.maxLife;
+      arc.el.style.opacity = ratio.toFixed(3);
+      arc.el.style.transform = `rotate(${arc.deg.toFixed(1)}deg) scale(${(1.0 + (1 - ratio) * 0.08).toFixed(3)})`;
+    }
+  }
+}
+
+const _projVec = new THREE.Vector3();
+
+function updateOffscreenChevrons() {
+  const p = state.player;
+  if (!p || !el.offscreenChevrons || state.phase !== 'playing') {
+    for (const ch of chevronPool) ch.classList.add('hidden');
+    return;
+  }
+
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const padX = Math.max(26, w * 0.045);
+  const padY = Math.max(54, h * 0.08);
+  const halfW = Math.max(40, cx - padX);
+  const halfH = Math.max(40, cy - padY);
+
+  const fwdX = -Math.sin(p.yaw);
+  const fwdZ = -Math.cos(p.yaw);
+  const rightX = Math.cos(p.yaw);
+  const rightZ = -Math.sin(p.yaw);
+
+  const candidates = [];
+  for (const z of state.zombies) {
+    const dx = z.x - p.x;
+    const dz = z.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 38) continue;
+
+    const dotFwd = dx * fwdX + dz * fwdZ;
+    const dotRight = dx * rightX + dz * rightZ;
+
+    _projVec.set(z.x, z.y + 1.2, z.z).project(camera);
+    const onScreen = dotFwd > 0 && Math.abs(_projVec.x) <= 0.9 && Math.abs(_projVec.y) <= 0.9;
+    if (onScreen) continue;
+
+    candidates.push({ z, dist, dotFwd, dotRight });
+  }
+
+  candidates.sort((a, b) => a.dist - b.dist);
+
+  for (let i = 0; i < MAX_CHEVRONS; i++) {
+    const ch = chevronPool[i];
+    if (i >= candidates.length) {
+      ch.classList.add('hidden');
+      continue;
+    }
+
+    const c = candidates[i];
+    const ang = Math.atan2(c.dotRight, c.dotFwd);
+    const rx = Math.sin(ang);
+    const ry = -Math.cos(ang);
+    const tx = Math.abs(rx) > 1e-4 ? halfW / Math.abs(rx) : 1e9;
+    const ty = Math.abs(ry) > 1e-4 ? halfH / Math.abs(ry) : 1e9;
+    const tEdge = Math.min(tx, ty);
+
+    const px = cx + rx * tEdge;
+    const py = cy + ry * tEdge;
+    const deg = (ang * 180) / Math.PI;
+    const prox = Math.max(0.4, Math.min(1, 1.15 - c.dist / 36));
+
+    ch.classList.remove('hidden');
+    ch.classList.toggle('near', c.dist < 10 || c.z.windupTimer > 0);
+    ch.style.left = `${px.toFixed(1)}px`;
+    ch.style.top = `${py.toFixed(1)}px`;
+    ch.style.opacity = prox.toFixed(2);
+    ch.style.transform = `rotate(${deg.toFixed(1)}deg) scale(${(0.82 + prox * 0.35).toFixed(2)})`;
+  }
+}
 
 el.bestScoreStart.textContent = state.bestScore.toLocaleString();
 syncLobbyLoadout();
@@ -524,11 +674,16 @@ function clearWorldEntities() {
   state.shockwaves = [];
   state.floatingTexts = [];
   state.airstrikes = [];
+  state.tracers = [];
+  clearDirectionalOverlays();
 }
 
 function syncTouchVisibility() {
-  const show = state.phase === 'playing' && touchInput.enabled;
+  const playing = state.phase === 'playing';
+  const show = playing && touchInput.enabled;
   el.touchControls.classList.toggle('hidden', !show);
+  if (el.offscreenChevrons) el.offscreenChevrons.classList.toggle('hidden', !playing);
+  if (el.damageArcs && !playing) el.damageArcs.classList.add('hidden');
 }
 
 function startNewRun() {
@@ -579,6 +734,8 @@ function startNewRun() {
   el.hudTop.classList.remove('hidden');
   el.hudBottom.classList.remove('hidden');
   el.crosshair.classList.remove('hidden');
+  if (el.damageArcs) el.damageArcs.classList.remove('hidden');
+  if (el.offscreenChevrons) el.offscreenChevrons.classList.remove('hidden');
   applyLayoutMode();
 
   beginWave(1);
@@ -665,21 +822,32 @@ function pushKillfeed(text, isChaos = false) {
   }, 3800);
 }
 
-function addFloatingText(x, y, z, text, color = '#ffffff', size = 42) {
-  const sprite = makeTextSprite(text, color, size, 1.35);
+function addFloatingText(x, y, z, text, color = '#ffffff', size = 42, scale = 0.95) {
+  if (state.camMode === 'fps' && Math.hypot(x - camera.position.x, z - camera.position.z) < 1.9) {
+    return;
+  }
+  const sprite = makeTextSprite(text, color, size, scale);
   sprite.position.set(x, y, z);
   worldGroup.add(sprite);
   state.floatingTexts.push({
     sprite,
-    vy: 2.2,
-    life: 0.85,
-    maxLife: 0.85
+    vy: 2.0,
+    life: 0.78,
+    maxLife: 0.78
   });
 }
 
 function spawnParticles(x, y, z, colorHex, count = 10, speed = 8) {
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-  const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  if (state.camMode === 'fps' && Math.hypot(x - camera.position.x, z - camera.position.z) < 1.25) {
+    return;
+  }
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false
+  });
+  const geo = new THREE.SphereGeometry(0.11, 6, 6);
   for (let i = 0; i < count; i++) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, y, z);
@@ -691,10 +859,20 @@ function spawnParticles(x, y, z, colorHex, count = 10, speed = 8) {
       vx: Math.cos(ang) * spd,
       vy: 2 + Math.random() * 6,
       vz: Math.sin(ang) * spd,
-      life: 0.4 + Math.random() * 0.35,
-      maxLife: 0.75
+      life: 0.36 + Math.random() * 0.3,
+      maxLife: 0.66
     });
   }
+}
+
+function spawnBulletTracer(startPos, endPos, colorHex) {
+  const mesh = createTracerBeam(startPos, endPos, colorHex);
+  worldGroup.add(mesh);
+  state.tracers.push({
+    mesh,
+    life: 0.095,
+    maxLife: 0.095
+  });
 }
 
 function spawnEdgePoint() {
@@ -757,6 +935,9 @@ function spawnZombie(forcedType = null, pos = null) {
     summoner: !!def.summoner,
     shootTimer: 1.2 + Math.random() * 1.4,
     summonTimer: 3.5 + Math.random() * 2,
+    windupTimer: 0,
+    attackCooldown: 0,
+    normalEmissiveHex: type === 'boomer' ? 0x661200 : 0x440810,
     hitFlash: 0,
     seed: Math.random() * 10,
     isBoss: false
@@ -796,6 +977,9 @@ function spawnBoss(bossDef, wave) {
     shootTimer: 1.8,
     summonTimer: 5.0,
     chargeTimer: 4.5,
+    windupTimer: 0,
+    attackCooldown: 0,
+    normalEmissiveHex: bossDef.id === 'gigachad' ? 0x32104a : 0x440810,
     hitFlash: 0,
     seed: 0,
     isBoss: true
@@ -909,8 +1093,14 @@ function fireWeapon() {
   else if (weapon.id === 'dubstep') sound.bassDrop();
   else if (weapon.id === 'nokia') sound.nokia();
 
-  const origin = camera.position.clone().addScaledVector(forward, 0.9);
-  origin.y -= 0.14;
+  const origin = camera.position.clone().addScaledVector(forward, 0.95);
+  origin.y -= 0.04;
+
+  const camRight = new THREE.Vector3(1, 0, 0).applyEuler(camera.rotation);
+  const camUp = new THREE.Vector3(0, 1, 0).applyEuler(camera.rotation);
+  const tracerStart = state.camMode === 'fps'
+    ? camera.position.clone().addScaledVector(forward, 1.08).addScaledVector(camRight, 0.3).addScaledVector(camUp, -0.2)
+    : new THREE.Vector3(p.x, p.y + 1.32, p.z).addScaledVector(forward, 0.95);
 
   const count = stats.count;
   const colorNum = parseInt(weapon.color.replace('#', ''), 16);
@@ -932,6 +1122,21 @@ function fireWeapon() {
           : weapon.id === 'nokia'
             ? 'nokia'
             : 'bullet';
+
+    if (kind === 'bullet' || kind === 'nyan') {
+      let traceLen = 52;
+      for (const z of state.zombies) {
+        const toZ = new THREE.Vector3(z.x - origin.x, (z.y + (z.isBoss ? 1.8 : 1.1)) - origin.y, z.z - origin.z);
+        const proj = toZ.dot(dir);
+        if (proj > 0 && proj < traceLen) {
+          const perpSq = toZ.lengthSq() - proj * proj;
+          const hitR = z.radius + 0.35;
+          if (perpSq <= hitR * hitR) traceLen = proj;
+        }
+      }
+      const tracerEnd = origin.clone().addScaledVector(dir, traceLen);
+      spawnBulletTracer(tracerStart, tracerEnd, colorNum);
+    }
 
     const mesh = createProjectileMesh(kind, colorNum);
     mesh.position.copy(origin);
@@ -966,7 +1171,6 @@ function triggerUltimate() {
 
   const p = state.player;
   spawnShockwave(p.x, 0.4, p.z, 38, 0xff4655, 0.7);
-  addFloatingText(p.x, p.y + 3.2, p.z, 'BRAINROT NUKE!!', '#f5a623', 54);
   pushKillfeed('💥 BRAINROT NUKE DETONATED!', true);
 
   // Clear enemy projectiles
@@ -1004,7 +1208,6 @@ function triggerDash() {
   p.dashCooldown = Math.max(0.7, 1.65 - state.perkLevels.speed * 0.16);
 
   sound.dash();
-  addFloatingText(p.x, p.y + 2.4, p.z, 'YEET!', '#f5a623', 40);
   spawnParticles(p.x, p.y + 0.8, p.z, 0xf5a623, 12, 7);
 }
 
@@ -1038,7 +1241,7 @@ function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
   el.hitmarker.classList.toggle('crit', isCrit || z.hp - finalDmg <= 0);
 
   z.hp -= finalDmg;
-  z.hitFlash = 0.11;
+  z.hitFlash = 0.09;
 
   const kbScale = z.isBoss ? 0.2 : 1;
   z.knockVx += kx * kbScale;
@@ -1049,12 +1252,13 @@ function damageZombie(z, amount, kx = 0, kz = 0, customWord = null) {
 
   const word = customWord || (isCrit ? `CRIT ${finalDmg}!` : Math.random() < 0.28 ? MEME_HIT_WORDS[Math.floor(Math.random() * MEME_HIT_WORDS.length)] : `${finalDmg}`);
   addFloatingText(
-    z.x + (Math.random() - 0.5) * 0.8,
-    z.y + (z.isBoss ? 4.8 : 2.6),
-    z.z + (Math.random() - 0.5) * 0.8,
+    z.x + (Math.random() - 0.5) * 0.7,
+    z.y + (z.isBoss ? 4.9 : 2.85),
+    z.z + (Math.random() - 0.5) * 0.7,
     word,
     isCrit ? '#f5a623' : '#ffffff',
-    isCrit ? 48 : 36
+    isCrit ? 44 : 34,
+    0.92
   );
   spawnParticles(z.x, z.y + 1.2, z.z, z.color, isCrit ? 9 : 4, 7);
 
@@ -1185,12 +1389,12 @@ function explodeAt(x, y, z, radius, damage, colorHex = 0x3bf0ff, harmPlayer = fa
   if (harmPlayer && state.player) {
     const pDist = Math.hypot(state.player.x - x, state.player.z - z);
     if (pDist <= radius * 0.78) {
-      hurtPlayer(16, 'Exploded by a Sus Boomer');
+      hurtPlayer(16, 'Exploded by a Sus Boomer', { x, z });
     }
   }
 }
 
-function hurtPlayer(amount, reason = 'Bonked by the Horde') {
+function hurtPlayer(amount, reason = 'Bonked by the Horde', sourcePos = null) {
   const p = state.player;
   if (!p || p.invulnTimer > 0 || state.phase !== 'playing') return;
 
@@ -1198,7 +1402,6 @@ function hurtPlayer(amount, reason = 'Bonked by the Horde') {
     p.unoShield = false;
     p.invulnTimer = 1.0;
     sound.airhorn();
-    addFloatingText(p.x, p.y + 2.8, p.z, 'NO U! (UNO REVERSE)', '#ffd447', 46);
     pushKillfeed('🃏 UNO REVERSE reflected massive damage!', true);
     explodeAt(p.x, 0.8, p.z, 9.5, 140, 0xffd447, false);
     return;
@@ -1208,7 +1411,7 @@ function hurtPlayer(amount, reason = 'Bonked by the Horde') {
   p.invulnTimer = 0.75;
   state.shake = Math.max(state.shake, 0.45);
   sound.oof();
-  addFloatingText(p.x, p.y + 2.4, p.z, `OOF -${amount}`, '#ff4d5a', 42);
+  triggerDamageArc(sourcePos);
 
   if (p.hp <= 0) {
     p.hp = 0;
@@ -1325,6 +1528,7 @@ function update(dt) {
 
   state.time += dt;
   state.shake = Math.max(0, state.shake - dt * 1.4);
+  updateDamageArcs(dt);
 
   // Pulse disco arena lighting & dynamic music tempo
   const hasBoss = state.zombies.some((z) => z.isBoss);
@@ -1654,7 +1858,10 @@ function updateZombies(dt) {
   const bigHeadActive = state.activeChaos && state.activeChaos.id === 'bighead';
   const grav = state.activeChaos && state.activeChaos.id === 'lowgrav' ? 12 : 26;
 
-  // Periodic ambient zombie horde sounds scaled by proximity of nearest zombie
+  const camRightX = Math.cos(p.yaw);
+  const camRightZ = -Math.sin(p.yaw);
+
+  // Periodic ambient zombie horde sounds scaled by proximity & stereo pan of nearest zombie
   if (state.zombies.length > 0) {
     ambientGroanTimer -= dt;
     if (ambientGroanTimer <= 0) {
@@ -1669,10 +1876,11 @@ function updateZombies(dt) {
         }
       }
       const proximity = Math.max(0.22, Math.min(0.85, 1.0 - bestDist / 48));
+      const nPan = ((nearest.x - p.x) * camRightX + (nearest.z - p.z) * camRightZ) / (bestDist || 1);
       if (nearest.type === 'runner' || nearest.type === 'karen') {
-        sound.zombieHiss(proximity * 0.8);
+        sound.zombieHiss(proximity * 0.8, nPan);
       } else {
-        sound.zombieGroan(proximity, nearest.isBoss ? 0.68 : 1.0);
+        sound.zombieGroan(proximity, nearest.isBoss ? 0.68 : 1.0, nPan);
       }
     }
   }
@@ -1680,20 +1888,55 @@ function updateZombies(dt) {
   for (let i = state.zombies.length - 1; i >= 0; i--) {
     const z = state.zombies[i];
     if (z.hitFlash > 0) z.hitFlash -= dt;
-
-    // Visual Big Brain scale & flash
-    const targetHeadScale = bigHeadActive ? 2.25 : 1.0;
-    z.rig.headPivot.scale.setScalar(targetHeadScale);
-    z.rig.torso.material.emissiveIntensity = z.hitFlash > 0 ? 0.9 : z.type === 'boomer' ? 0.55 : 0;
+    if (z.attackCooldown > 0) z.attackCooldown -= dt;
 
     const dx = p.x - z.x;
     const dz = p.z - z.z;
     const dist = Math.hypot(dx, dz) || 1;
     const nx = dx / dist;
     const nz = dz / dist;
+    const zPan = ((z.x - p.x) * camRightX + (z.z - p.z) * camRightZ) / dist;
+
+    // 0.35s Attack Wind-up Telegraph
+    let windingUp = false;
+    if (z.windupTimer > 0) {
+      z.windupTimer -= dt;
+      windingUp = true;
+      if (z.windupTimer <= 0) {
+        z.attackCooldown = 0.45;
+        z.rig.torso.material.emissive.setHex(z.normalEmissiveHex);
+        if (dist < p.radius + z.radius + 0.65 && Math.abs(p.y - z.y) < 2.2) {
+          if (z.explodes) {
+            killZombie(z);
+            continue;
+          } else {
+            if (p.invulnTimer <= 0) sound.zombieBite(zPan);
+            hurtPlayer(z.damage, `Bonked by ${z.name}`, { x: z.x, z: z.z });
+          }
+        }
+      }
+    } else if (z.attackCooldown <= 0 && dist < p.radius + z.radius + 0.35 && Math.abs(p.y - z.y) < 2.1) {
+      z.windupTimer = 0.35;
+      windingUp = true;
+      sound.zombieTelegraph(zPan, Math.max(0.5, Math.min(1.0, 1.1 - dist / 14)));
+    }
+
+    // Visual Big Brain scale & Orange Wind-up Telegraph Glow (or clean white hit flash)
+    const targetHeadScale = bigHeadActive ? 2.25 : 1.0;
+    z.rig.headPivot.scale.setScalar(targetHeadScale);
+    if (windingUp) {
+      z.rig.torso.material.emissive.setHex(0xff8c1a);
+      z.rig.torso.material.emissiveIntensity = 0.85 + Math.sin(state.time * 42) * 0.25;
+    } else if (z.hitFlash > 0) {
+      z.rig.torso.material.emissive.setHex(0xdbeafe);
+      z.rig.torso.material.emissiveIntensity = 0.65;
+    } else {
+      z.rig.torso.material.emissive.setHex(z.normalEmissiveHex);
+      z.rig.torso.material.emissiveIntensity = z.type === 'boomer' ? 0.45 : 0;
+    }
 
     // Ranged Karen / Boss attacks
-    if (z.ranged) {
+    if (z.ranged && !windingUp) {
       z.shootTimer -= dt;
       if (z.shootTimer <= 0 && dist < 34) {
         z.shootTimer = z.isBoss ? 1.55 : 2.35;
@@ -1718,7 +1961,7 @@ function updateZombies(dt) {
           });
         }
         if (Math.random() < 0.35) {
-          addFloatingText(z.x, z.y + 2.7, z.z, z.isBoss ? 'YEET!' : 'MANAGER!', '#ffcf48', 36);
+          addFloatingText(z.x, z.y + 2.7, z.z, z.isBoss ? 'YEET!' : 'MANAGER!', '#ffcf48', 36, 0.9);
         }
       }
     }
@@ -1728,22 +1971,22 @@ function updateZombies(dt) {
       if (z.summonTimer <= 0 && state.zombies.length < 44) {
         z.summonTimer = z.isBoss ? 5.2 : 4.5;
         spawnZombie('runner', { x: z.x + 1.8, z: z.z + 1.8 });
-        addFloatingText(z.x, z.y + 2.8, z.z, 'SPAWN DROP!', '#3bf0ff', 34);
+        addFloatingText(z.x, z.y + 2.8, z.z, 'SPAWN DROP!', '#3bf0ff', 34, 0.9);
       }
     }
 
-    if (z.isBoss) {
+    if (z.isBoss && !windingUp) {
       z.chargeTimer -= dt;
       if (z.chargeTimer <= 0) {
         z.chargeTimer = 4.2;
         z.knockVx += nx * 24;
         z.knockVz += nz * 24;
         sound.bossRoar();
-        addFloatingText(z.x, z.y + 4.4, z.z, 'COMIN THROUGH!', '#ff4d5a', 46);
+        addFloatingText(z.x, z.y + 4.4, z.z, 'COMIN THROUGH!', '#ff4d5a', 42, 0.95);
       }
     }
 
-    const moveFactor = z.type === 'karen' && dist < 13 ? 0.15 : 1;
+    const moveFactor = windingUp ? 0 : (z.type === 'karen' && dist < 13 ? 0.15 : 1);
     z.x += (nx * z.speed * euroMult * moveFactor + z.knockVx) * dt;
     z.z += (nz * z.speed * euroMult * moveFactor + z.knockVz) * dt;
 
@@ -1778,30 +2021,24 @@ function updateZombies(dt) {
 
     resolveArenaAndObstacles(z, z.radius, false);
 
-    // Update 3D mesh, jaw chatter, arms & walk animation
+    // Update 3D mesh, jaw chatter, wind-up arms & walk animation
     z.rig.group.position.set(z.x, z.y, z.z);
     z.rig.group.rotation.y = Math.atan2(dx, dz);
-    const swing = Math.sin(state.time * (z.speed * 2.1) + z.seed) * 0.55;
+    const swing = windingUp ? 0 : Math.sin(state.time * (z.speed * 2.1) + z.seed) * 0.55;
     z.rig.legL.rotation.x = swing;
     z.rig.legR.rotation.x = -swing;
     const baseArm = z.type === 'runner' ? 0.95 : -1.25;
     if (z.rig.armL && z.rig.armR) {
-      z.rig.armL.rotation.x = baseArm + swing * 0.25;
-      z.rig.armR.rotation.x = baseArm - swing * 0.25;
+      if (windingUp) {
+        z.rig.armL.rotation.x = -2.35;
+        z.rig.armR.rotation.x = -2.35;
+      } else {
+        z.rig.armL.rotation.x = baseArm + swing * 0.25;
+        z.rig.armR.rotation.x = baseArm - swing * 0.25;
+      }
     }
     if (z.rig.jaw) {
-      z.rig.jaw.position.y = -0.24 - Math.abs(Math.sin(state.time * 6 + z.seed)) * 0.08;
-    }
-
-    // Player collision
-    const hitDist = Math.hypot(p.x - z.x, p.z - z.z);
-    if (hitDist < p.radius + z.radius && Math.abs(p.y - z.y) < 2.1) {
-      if (z.explodes) {
-        killZombie(z);
-      } else {
-        if (p.invulnTimer <= 0) sound.zombieBite();
-        hurtPlayer(z.damage, `Bonked by ${z.name}`);
-      }
+      z.rig.jaw.position.y = -0.24 - Math.abs(Math.sin(state.time * (windingUp ? 16 : 6) + z.seed)) * 0.08;
     }
   }
 }
@@ -1882,7 +2119,7 @@ function updateProjectiles(dt) {
     if (b.fromEnemy) {
       const p = state.player;
       if (Math.hypot(pos.x - p.x, pos.z - p.z) < b.radius + p.radius && pos.y >= p.y && pos.y <= p.y + 2.2) {
-        hurtPlayer(b.damage, 'Ratioed by a Karen Projectile');
+        hurtPlayer(b.damage, 'Ratioed by a Karen Projectile', { x: pos.x, z: pos.z });
         worldGroup.remove(b.mesh);
         state.projectiles.splice(i, 1);
       }
@@ -2046,10 +2283,25 @@ function updateVfx(dt) {
     pt.mesh.position.x += pt.vx * dt;
     pt.mesh.position.y += pt.vy * dt;
     pt.mesh.position.z += pt.vz * dt;
-    pt.mesh.scale.setScalar(Math.max(0.01, pt.life / pt.maxLife));
+    const ratio = Math.max(0.01, pt.life / pt.maxLife);
+    pt.mesh.scale.setScalar(ratio);
+    pt.mesh.material.opacity = ratio * 0.9;
     if (pt.life <= 0) {
       worldGroup.remove(pt.mesh);
       state.particles.splice(i, 1);
+    }
+  }
+
+  for (let i = state.tracers.length - 1; i >= 0; i--) {
+    const tr = state.tracers[i];
+    tr.life -= dt;
+    if (tr.life <= 0) {
+      worldGroup.remove(tr.mesh);
+      tr.mesh.geometry.dispose();
+      tr.mesh.material.dispose();
+      state.tracers.splice(i, 1);
+    } else {
+      tr.mesh.material.opacity = (tr.life / tr.maxLife) * 0.85;
     }
   }
 
@@ -2082,6 +2334,8 @@ function updateVfx(dt) {
 function syncHud() {
   const p = state.player;
   if (!p) return;
+
+  updateOffscreenChevrons();
 
   const hpPct = Math.max(0, (p.hp / p.maxHp) * 100);
   el.hpBar.style.width = `${hpPct}%`;

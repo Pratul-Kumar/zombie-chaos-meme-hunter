@@ -220,35 +220,61 @@ class SoundEngine {
     this._osc(base, 0.08, 'triangle', 0.08, base * 1.15);
   }
 
-  zombieGroan(intensity = 0.45, pitchMult = 1) {
+  _panBus(pan = 0) {
+    const ctx = this.ensureContext();
+    if (!ctx || !pan || typeof ctx.createStereoPanner !== 'function') {
+      return this.sfxBus;
+    }
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    panner.connect(this.sfxBus);
+    return panner;
+  }
+
+  zombieTelegraph(pan = 0, intensity = 0.82) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const bus = this._panBus(pan);
+    const vol = Math.max(0.15, Math.min(1, intensity));
+    // Tense rising 0.35s warning snarl + sharp metallic glint cue
+    this._osc(240, 0.31, 'sawtooth', 0.14 * vol, 620, 0, bus);
+    this._osc(360, 0.28, 'triangle', 0.1 * vol, 880, 0.03, bus);
+    this._noise(0.24, 0.13 * vol, 'bandpass', 1450, 2.4, 0.02, bus);
+  }
+
+  zombieGroan(intensity = 0.45, pitchMult = 1, pan = 0) {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const bus = this._panBus(pan);
     const vol = Math.max(0.05, Math.min(1, intensity));
     const f = (74 + Math.random() * 38) * pitchMult;
-    this._osc(f, 0.52, 'sawtooth', 0.14 * vol, f * 0.62);
-    this._osc(f * 1.46, 0.44, 'triangle', 0.095 * vol, f * 0.85, 0.04);
-    this._osc(f * 0.55, 0.48, 'sine', 0.11 * vol, f * 0.42, 0.02);
-    this._noise(0.36, 0.11 * vol, 'bandpass', 480 + Math.random() * 260, 2.5);
+    this._osc(f, 0.52, 'sawtooth', 0.14 * vol, f * 0.62, 0, bus);
+    this._osc(f * 1.46, 0.44, 'triangle', 0.095 * vol, f * 0.85, 0.04, bus);
+    this._osc(f * 0.55, 0.48, 'sine', 0.11 * vol, f * 0.42, 0.02, bus);
+    this._noise(0.36, 0.11 * vol, 'bandpass', 480 + Math.random() * 260, 2.5, 0, bus);
   }
 
-  zombieHiss(intensity = 0.65) {
+  zombieHiss(intensity = 0.65, pan = 0) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const bus = this._panBus(pan);
     const vol = Math.max(0.05, Math.min(1, intensity));
-    this._noise(0.28, 0.16 * vol, 'bandpass', 1850 + Math.random() * 650, 2.2);
-    this._osc(420 + Math.random() * 140, 0.22, 'sawtooth', 0.09 * vol, 195);
-    this._osc(680, 0.16, 'square', 0.045 * vol, 290, 0.02);
+    this._noise(0.28, 0.16 * vol, 'bandpass', 1850 + Math.random() * 650, 2.2, 0, bus);
+    this._osc(420 + Math.random() * 140, 0.22, 'sawtooth', 0.09 * vol, 195, 0, bus);
+    this._osc(680, 0.16, 'square', 0.045 * vol, 290, 0.02, bus);
   }
 
-  zombieBite() {
+  zombieBite(pan = 0) {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    this._noise(0.14, 0.19, 'bandpass', 950, 1.4);
-    this._osc(210, 0.14, 'sawtooth', 0.15, 72);
-    this._osc(145, 0.18, 'triangle', 0.14, 58, 0.05);
+    const bus = this._panBus(pan);
+    this._noise(0.14, 0.19, 'bandpass', 950, 1.4, 0, bus);
+    this._osc(210, 0.14, 'sawtooth', 0.15, 72, 0, bus);
+    this._osc(145, 0.18, 'triangle', 0.14, 58, 0.05, bus);
   }
 
   zombieDeath(isBoss = false) {

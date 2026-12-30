@@ -2,10 +2,10 @@ export const WEAPONS = [
   {
     id: 'blaster',
     key: '1',
-    name: 'VX-9 Pulse Rifle',
-    role: 'ASSAULT RIFLE',
+    name: 'Pew Blaster v2',
+    role: 'PLASMA RIFLE',
     icon: '🔫',
-    desc: 'Crisp full-auto tactical rifle with holographic sight and steady recoil.',
+    desc: 'Tactical plasma rifle with twin energy rails, tracer bolts, and crisp recoil.',
     cost: 0,
     cooldown: 0.145,
     damage: 25,

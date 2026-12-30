@@ -123,6 +123,51 @@ html, body {
 .hm-bl { bottom: 3px; left: 1px; transform: rotate(-45deg); }
 .hm-br { bottom: 3px; right: 1px; transform: rotate(45deg); }
 
+/* Directional Damage Arc Ring (centered around crosshair) */
+.damage-arcs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  overflow: hidden;
+}
+
+.damage-arc {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(260px, 56vmin);
+  height: min(260px, 56vmin);
+  margin: calc(min(260px, 56vmin) * -0.5) 0 0 calc(min(260px, 56vmin) * -0.5);
+  pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(255, 42, 62, 0.85));
+}
+
+/* Offscreen Zombie Edge Chevrons */
+.offscreen-chevrons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+  overflow: hidden;
+}
+
+.offscreen-chevron {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  pointer-events: none;
+  color: #ff3b4d;
+  filter: drop-shadow(0 0 6px rgba(255, 42, 62, 0.8));
+  will-change: transform, left, top, opacity;
+}
+
+.offscreen-chevron.near {
+  color: #ff8c1a;
+  filter: drop-shadow(0 0 9px rgba(255, 140, 26, 0.95));
+}
+
 .pointer-hint {
   position: absolute;
   bottom: 102px;

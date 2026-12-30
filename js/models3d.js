@@ -38,9 +38,15 @@ export function makeTextSprite(text, color = '#ffffff', size = 44, scale = 1.6) 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
-  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const mat = new THREE.SpriteMaterial({
+    map: tex,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false
+  });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(scale * 3.4, scale * 0.85, 1);
+  sprite.renderOrder = 2;
+  sprite.scale.set(scale * 2.2, scale * 0.55, 1);
   return sprite;
 }
 
@@ -1578,38 +1584,64 @@ export function createViewModel(weaponId) {
     attachFpsArm(g, 0.05, -0.16, 0.34);
     attachMuzzleFlash(g, -0.78, 0xff4655);
   } else {
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.135, 0.6), gunMetal);
-    const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.03, 0.48), darkPolymer);
-    upperRail.position.set(0, 0.082, -0.04);
-    const holoHousing = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.055, 0.11), gunMetal);
-    holoHousing.position.set(0, 0.124, 0.06);
+    // Pew Blaster v2: Dual-tone carbon & chrome tactical plasma rifle
+    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.118, 0.138, 0.62), gunMetal);
+    const upperRail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.032, 0.54), darkPolymer);
+    upperRail.position.set(0, 0.084, -0.06);
+
+    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.095, 0.34), darkPolymer);
+    shroud.position.set(0, 0.015, -0.34);
+
+    const holoHousing = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.056, 0.12), gunMetal);
+    holoHousing.position.set(0, 0.126, 0.06);
     const holoLens = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.045, 0.035),
+      new THREE.PlaneGeometry(0.046, 0.036),
       new THREE.MeshBasicMaterial({ color: 0x1ad991, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
     );
-    holoLens.position.set(0, 0.128, 0.06);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 0.36, 14), chrome);
+    holoLens.position.set(0, 0.13, 0.06);
+    const holoDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.005, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xff4655 })
+    );
+    holoDot.position.set(0, 0.13, 0.06);
+
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.44, 14), chrome);
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.02, -0.44);
-    const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.072, 0.1), gunMetal);
-    muzzleBrake.position.set(0, 0.02, -0.62);
+    barrel.position.set(0, 0.02, -0.46);
+    const muzzleBrake = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.076, 0.12), gunMetal);
+    muzzleBrake.position.set(0, 0.02, -0.66);
+    const muzzleTip = new THREE.Mesh(
+      new THREE.TorusGeometry(0.03, 0.008, 8, 16),
+      new THREE.MeshBasicMaterial({ color: 0x1ad991 })
+    );
+    muzzleTip.position.set(0, 0.02, -0.72);
+
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.08), darkPolymer);
     grip.position.set(0, -0.13, 0.18);
     grip.rotation.x = 0.24;
+    const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.12, 0.065), darkPolymer);
+    foregrip.position.set(0, -0.095, -0.32);
+    foregrip.rotation.x = -0.16;
+
     const mag = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.17, 0.08), crimsonMat);
     mag.position.set(0, -0.14, -0.06);
     mag.rotation.x = -0.16;
-    const energyCore = new THREE.Mesh(
-      new THREE.BoxGeometry(0.124, 0.03, 0.36),
-      new THREE.MeshBasicMaterial({ color: 0x1ad991 })
-    );
-    energyCore.position.set(0, 0.02, -0.08);
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.18), chrome);
-    slide.position.set(0, 0.065, -0.14);
+
+    const energyMat = new THREE.MeshBasicMaterial({ color: 0x1ad991 });
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.022, 0.46), energyMat);
+    railL.position.set(-0.062, 0.025, -0.15);
+    const railR = railL.clone();
+    railR.position.x = 0.062;
+
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.032, 0.2), chrome);
+    slide.position.set(0, 0.068, -0.14);
     g.userData.slide = slide;
-    g.add(receiver, upperRail, holoHousing, holoLens, barrel, muzzleBrake, grip, mag, energyCore, slide);
+    g.add(
+      receiver, upperRail, shroud, holoHousing, holoLens, holoDot,
+      barrel, muzzleBrake, muzzleTip, grip, foregrip, mag, railL, railR, slide
+    );
     attachFpsArm(g, 0.03, -0.18, 0.34);
-    attachMuzzleFlash(g, -0.7, 0x1ad991);
+    attachMuzzleFlash(g, -0.74, 0x1ad991);
   }
 
   return g;
@@ -1909,15 +1941,57 @@ export function createProjectileMesh(kind, color) {
     return g;
   }
   if (kind === 'enemy') {
-    return new THREE.Mesh(
-      new THREE.SphereGeometry(0.26, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff4655 })
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
     );
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff4655, transparent: true, opacity: 0.65, depthWrite: false })
+    );
+    g.add(core, glow);
+    return g;
   }
-  return new THREE.Mesh(
-    new THREE.BoxGeometry(0.1, 0.1, 0.65),
-    new THREE.MeshBasicMaterial({ color })
+
+  const bolt = new THREE.Group();
+  const coreGeo = new THREE.CylinderGeometry(0.018, 0.032, 0.85, 8);
+  coreGeo.rotateX(Math.PI / 2);
+  const core = new THREE.Mesh(
+    coreGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false })
   );
+  const sheathGeo = new THREE.CylinderGeometry(0.048, 0.072, 1.05, 8);
+  sheathGeo.rotateX(Math.PI / 2);
+  const sheath = new THREE.Mesh(
+    sheathGeo,
+    new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  bolt.add(sheath, core);
+  return bolt;
+}
+
+export function createTracerBeam(startPos, endPos, colorHex) {
+  const dist = Math.max(0.5, startPos.distanceTo(endPos));
+  const geo = new THREE.CylinderGeometry(0.016, 0.036, dist, 6);
+  geo.rotateX(Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(startPos).lerp(endPos, 0.5);
+  mesh.lookAt(endPos);
+  return mesh;
 }
 
 export function createPickupMesh(kind) {
