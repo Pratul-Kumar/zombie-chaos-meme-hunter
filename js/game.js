@@ -234,6 +234,12 @@ const el = {
   screenStart: document.getElementById('screen-start'),
   screenStore: document.getElementById('screen-store'),
   screenPause: document.getElementById('screen-pause'),
+  screenSnazzy: document.getElementById('screen-snazzy'),
+  snazzyStepAsk: document.getElementById('snazzy-step-ask'),
+  snazzyStepCelebrate: document.getElementById('snazzy-step-celebrate'),
+  btnSnazzyYes: document.getElementById('btn-snazzy-yes'),
+  btnSnazzyNo: document.getElementById('btn-snazzy-no'),
+  btnSnazzyClose: document.getElementById('btn-snazzy-close'),
   screenWin: document.getElementById('screen-win'),
   screenGameover: document.getElementById('screen-gameover'),
   bestScoreStart: document.getElementById('best-score-start'),
@@ -3163,6 +3169,30 @@ if (el.btnAutoMemes) {
 }
 
 syncSettingsUI();
+
+// Temporary Snazzy Zone Pre-Game Pop-up
+if (el.btnSnazzyYes) {
+  el.btnSnazzyYes.addEventListener('click', () => {
+    sound.ensureContext();
+    sound.powerup();
+    if (el.snazzyStepAsk) el.snazzyStepAsk.classList.add('hidden');
+    if (el.snazzyStepCelebrate) el.snazzyStepCelebrate.classList.remove('hidden');
+  });
+}
+
+if (el.btnSnazzyNo) {
+  el.btnSnazzyNo.addEventListener('click', () => {
+    sound.ensureContext();
+    if (el.screenSnazzy) el.screenSnazzy.classList.add('hidden');
+  });
+}
+
+if (el.btnSnazzyClose) {
+  el.btnSnazzyClose.addEventListener('click', () => {
+    sound.ensureContext();
+    if (el.screenSnazzy) el.screenSnazzy.classList.add('hidden');
+  });
+}
 
 // Main Animation Loop (CSM + Dynamic Reflections + God Rays + Fire Flicker)
 let lastTime = performance.now();
