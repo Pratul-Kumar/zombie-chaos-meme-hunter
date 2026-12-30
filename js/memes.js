@@ -1,4 +1,4 @@
-import { sound } from './audio.js';
+import { sound } from './audio.js?v=20261230c';
 
 function memeUrl(filename) {
   return `./assets/memes/${encodeURIComponent(filename)}`;

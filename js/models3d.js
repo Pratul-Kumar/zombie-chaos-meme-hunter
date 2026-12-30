@@ -4,7 +4,7 @@ import {
   createDynamicReflections,
   createTranslucentLeafMaterial,
   createGodRays
-} from './shaders.js';
+} from './shaders.js?v=20261230c';
 
 function configureTex(tex, repeatX = 1, repeatY = 1, anisotropy = 8, isColor = true) {
   tex.wrapS = THREE.RepeatWrapping;

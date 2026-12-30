@@ -1,14 +1,14 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { CSM } from '../vendor/three/jsm/csm/CSM.js';
-import { sound } from './audio.js';
-import { memes } from './memes.js';
+import { sound } from './audio.js?v=20261230c';
+import { memes } from './memes.js?v=20261230c';
 import {
   initFirebaseAuth,
   signInWithGoogle,
   signOutGoogle,
   loadCloudProgress,
   saveCloudProgress
-} from './firebase.js';
+} from './firebase.js?v=20261230c';
 import {
   WEAPONS,
   ZOMBIE_TYPES,
@@ -16,7 +16,7 @@ import {
   CHAOS_EVENTS,
   MEME_HIT_WORDS,
   KILLFEED_VERBS
-} from './data.js';
+} from './data.js?v=20261230c';
 import {
   makeTextSprite,
   createArena3D,
@@ -26,7 +26,7 @@ import {
   createProjectileMesh,
   createTracerBeam,
   createPickupMesh
-} from './models3d.js';
+} from './models3d.js?v=20261230c';
 
 const STORAGE_KEY = 'zombie_chaos_best_score_v1';
 const ARMORY_STORAGE_KEY = 'zombie_chaos_armory_v1';
